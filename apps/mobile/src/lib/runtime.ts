@@ -5,6 +5,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 
 import * as Dpop from "../features/cloud/dpop";
+import { getL7ConnectRelayUrl } from "../features/cloud/l7ConnectRelayUrl";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
 import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
 import * as Tracing from "../features/observability/tracing";
@@ -30,7 +31,9 @@ type RuntimeLayerSource =
   | typeof Tracing.layer;
 
 const layerRuntime = Layer.merge(
-  ManagedRelayLayer.layer(configuredRelayUrl()),
+  ManagedRelayLayer.layer(configuredRelayUrl(), {
+    getRelayUrl: () => getL7ConnectRelayUrl() ?? resolveCloudPublicConfig().relay.url,
+  }),
   NativeWebSocket.layer,
 ).pipe(
   Layer.provideMerge(Dpop.layer),

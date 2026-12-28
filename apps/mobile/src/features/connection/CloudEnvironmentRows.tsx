@@ -28,6 +28,7 @@ import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-typ
 import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
 import { availableCloudEnvironmentPresentation } from "../cloud/cloudEnvironmentPresentation";
+import { useMobileL7ConnectState } from "../cloud/l7ConnectSession";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
@@ -52,9 +53,15 @@ export function CloudEnvironmentRows(props: CloudEnvironmentRowsProps) {
   }
   // No cloud config means no `ClerkProvider` either, so `useAuth` would throw.
   if (!hasCloudPublicConfig()) {
-    return <ConnectedOnlyCloudEnvironmentRows {...props} />;
+    return <L7ConnectCloudEnvironmentRows {...props} />;
   }
   return <SignedInCloudEnvironmentRows {...props} />;
+}
+
+function L7ConnectCloudEnvironmentRows(props: CloudEnvironmentRowsProps) {
+  const l7 = useMobileL7ConnectState();
+  if (l7.configured) return <CloudEnvironmentRowsContent {...props} />;
+  return <ConnectedOnlyCloudEnvironmentRows {...props} />;
 }
 
 function SignedInCloudEnvironmentRows(props: CloudEnvironmentRowsProps) {

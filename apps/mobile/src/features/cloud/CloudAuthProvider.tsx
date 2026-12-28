@@ -1,9 +1,10 @@
 import { ClerkProvider, getClerkInstance } from "@clerk/expo";
 import { resourceCache } from "@clerk/expo/resource-cache";
 import { tokenCache } from "@clerk/expo/token-cache";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { cloudAccountService, deactivateCloudRelayAccount } from "./cloudAccountService";
+import { hydrateMobileL7ConnectSession } from "./l7ConnectSession";
 import { resolveCloudPublicConfig } from "./publicConfig";
 
 const cloudConfig = resolveCloudPublicConfig();
@@ -25,6 +26,13 @@ if (publishableKey) {
 }
 
 export function CloudAuthProvider(props: { readonly children: ReactNode }) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hydrates persisted L7 Connect session on app launch when Clerk is disabled
+  useEffect(() => {
+    if (!publishableKey) {
+      void hydrateMobileL7ConnectSession();
+    }
+  }, []);
+
   if (!publishableKey) {
     return props.children;
   }

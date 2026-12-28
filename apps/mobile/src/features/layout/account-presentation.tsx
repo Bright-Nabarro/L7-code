@@ -8,6 +8,7 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { AccountView } from "../cloud/AccountView";
+import { L7AccountView } from "../cloud/L7AccountView";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 
 // iOS shows the account in a sheet of its own: the iPhone Duo's side rail never takes the bars
@@ -46,7 +47,7 @@ export function AccountSheetHost() {
     appAtomRegistry.set(accountSheetAtom, "closed");
   }
   const containerStyle = useResolveClassNames("bg-sheet");
-  if (!ownsSheet || presentation === "closed" || !hasCloudPublicConfig()) return null;
+  if (!ownsSheet || presentation === "closed") return null;
   return (
     <FormSheet
       isOpen={presentation === "open"}
@@ -55,7 +56,11 @@ export function AccountSheetHost() {
       onNativeDismiss={onDismiss}
     >
       <View collapsable={false} className="absolute inset-0">
-        <AccountView onClose={closeAccount} />
+        {hasCloudPublicConfig() ? (
+          <AccountView onClose={closeAccount} />
+        ) : (
+          <L7AccountView onClose={closeAccount} />
+        )}
       </View>
     </FormSheet>
   );

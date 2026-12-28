@@ -23,6 +23,7 @@ import { deriveProjectGroupLabel } from "@t3tools/client-runtime/state/project-g
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { useMobileL7ConnectState } from "../cloud/l7ConnectSession";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
@@ -149,9 +150,17 @@ function ConfiguredSettingsRouteScreen() {
 function LocalSettingsRouteScreen() {
   const gt = useGT();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const l7 = useMobileL7ConnectState();
   return (
     <SettingsList
       connections={[
+        {
+          id: "account",
+          icon: "person.crop.circle",
+          label: gt`L7 Connect`,
+          value: l7.configured && l7.user ? l7.user.username : gt`Sign in`,
+          onPress: openAccount,
+        },
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
       ]}
