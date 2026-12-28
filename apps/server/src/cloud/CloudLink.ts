@@ -130,6 +130,9 @@ export const CLOUD_REPLAY_MARKER_PREFIXES = [
   CLOUD_HEALTH_NONCE_PREFIX,
   CLOUD_HEALTH_JTI_PREFIX,
 ] as const;
+const isManagedTunnelProvider = (
+  providerKind: RelayManagedEndpointRuntimeConfig["providerKind"] | undefined,
+): boolean => providerKind === "cloudflare_tunnel" || providerKind === "t3_relay";
 const MANAGED_ENDPOINT_PROVISION_REQUEST_TIMEOUT = Duration.minutes(2);
 const RELAY_CONFIG_FIELD_MESSAGES = {
   relayUrl: "Relay URL must be a secure absolute HTTPS URL.",
@@ -715,7 +718,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
           ) {
             return null;
           }
-          const status = yield* endpointRuntime.applyConfig(input.config);
+          const status = yield* endpointRuntime.applyConfig(input.config, input.origin);
           if (status.status !== "running") {
             return yield* new CloudLinkEndpointUnavailableError({
               reason: "runtime-not-started",
@@ -777,7 +780,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
         ]);
         if (Option.isNone(runtimeBytes)) return false;
         const config = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeBytes.value)));
-        if (config === null || config.providerKind !== "cloudflare_tunnel") return false;
+        if (config === null || !isManagedTunnelProvider(config.providerKind)) return false;
         // The tunnel's ingress targets the origin the relay confirmed, and another process can
         // hold any other port, so only a confirmed match for this config and listener starts it.
         if (Option.isNone(markerBytes)) return false;
@@ -790,7 +793,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
         ) {
           return false;
         }
-        const status = yield* endpointRuntime.applyConfig(config);
+        const status = yield* endpointRuntime.applyConfig(config, parsedOrigin.origin);
         if (status.status !== "running") {
           return yield* new CloudLinkEndpointUnavailableError({
             reason: "runtime-not-started",
@@ -816,7 +819,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       // Reject unsupported runtimes before they can stop a healthy tunnel.
       if (
         payload.endpointRuntime !== null &&
-        payload.endpointRuntime.providerKind !== "cloudflare_tunnel"
+        !isManagedTunnelProvider(payload.endpointRuntime.providerKind)
       ) {
         return yield* new CloudLinkEndpointUnavailableError({
           reason: "runtime-not-started",
@@ -1159,7 +1162,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     }
 
     const config = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeConfig.value)));
-    if (config?.providerKind !== "cloudflare_tunnel") {
+    if (config === null || !isManagedTunnelProvider(config.providerKind)) {
       return { status: "not_linked" as const };
     }
 
@@ -1316,7 +1319,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
         error.rejection === "unauthorized" ? markLinkRevoked(credential, error) : Effect.void,
       ),
     );
-    if (recovered.endpointRuntime.providerKind !== "cloudflare_tunnel") {
+    if (!isManagedTunnelProvider(recovered.endpointRuntime.providerKind)) {
       return yield* new CloudLinkInternalError({ operation: "unsupported-recovered-tunnel" });
     }
 
@@ -1360,7 +1363,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   const applyRelayConfig = Effect.fn("environment.cloud.relayConfig")(
     function* (payload: RelayEnvironmentConfigRequest) {
       const result = yield* applyCloudRelayConfig(payload, { replaceRevokedLink: true });
-      if (payload.endpointRuntime?.providerKind === "cloudflare_tunnel") {
+      if (isManagedTunnelProvider(payload.endpointRuntime?.providerKind)) {
         const address = httpServer.address;
         if (typeof address === "string" || !("port" in address)) {
           return yield* new CloudLinkInternalError({ operation: "resolve-server-origin" });
@@ -1405,6 +1408,12 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   )(function* () {
     const runtimeConfig = yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG);
     if (Option.isNone(runtimeConfig)) {
+      return false;
+    }
+    const parsedRuntimeConfig = Option.getOrNull(
+      decodeRuntimeConfig(bytesToString(runtimeConfig.value)),
+    );
+    if (parsedRuntimeConfig?.providerKind === "t3_relay") {
       return false;
     }
     // CLI authorization releases only CLI-desired managed links; web/mobile links recover by credential and expire through the relay reaper.
