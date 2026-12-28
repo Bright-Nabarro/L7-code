@@ -100,6 +100,7 @@ import {
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { L7ConnectSettingsSection } from "../cloud/L7ConnectPanel";
 import { RemoveT3ConnectEnvironmentDialog } from "../clerk/RemoveT3ConnectEnvironmentDialog";
 import { authEnvironment } from "~/state/auth";
 import { environmentCatalog } from "~/connection/catalog";
@@ -1650,6 +1651,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
 
   return (
     <SettingsPageContainer>
+      <L7ConnectSettingsSection />
       {desktopBridge ? (
         <SettingsSection {...subsection("this-app")}>
           <LocalEnvironmentSetting />

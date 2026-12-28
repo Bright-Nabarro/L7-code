@@ -9,6 +9,7 @@ import * as PrimaryEnvironmentHttpClient from "../environments/primary/httpClien
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 
 import * as Dpop from "../cloud/dpop";
+import { getL7ConnectRelayUrl } from "../cloud/l7ConnectRelayUrl";
 import * as ManagedRelayLayer from "../cloud/managedRelayLayer";
 import {
   relayTracingConsent,
@@ -73,9 +74,9 @@ const layerRuntime = Layer.mergeAll(
   Socket.layerWebSocketConstructorGlobal,
   ClientTracer.layer,
   layerRelayTracing,
-  ManagedRelayLayer.layer(configuredRelayUrl()).pipe(
-    Layer.provide(Layer.mergeAll(layerHttpClient, Dpop.layer)),
-  ),
+  ManagedRelayLayer.layer(configuredRelayUrl(), {
+    getRelayUrl: () => getL7ConnectRelayUrl() ?? resolveCloudPublicConfig().relayUrl,
+  }).pipe(Layer.provide(Layer.mergeAll(layerHttpClient, Dpop.layer))),
 );
 
 export const runtime: ManagedRuntime.ManagedRuntime<

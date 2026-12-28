@@ -1,0 +1,468 @@
+import {
+  l7Login,
+  l7Logout,
+  l7Refresh,
+  ManagedRelay,
+  normalizeL7ServerUrl,
+  setManagedRelaySession,
+  type L7ConnectUser,
+} from "@t3tools/client-runtime/relay";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import * as Effect from "effect/Effect";
+import { msg } from "gt-react";
+import { useSyncExternalStore } from "react";
+
+import { environmentCatalog } from "../connection/catalog";
+import { isElectron } from "../env";
+import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary/target";
+import { isHostedStaticApp } from "../hostedPairing";
+import { runtime } from "../lib/runtime";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { relayEnvironmentDiscovery } from "../state/relay";
+import { setL7ConnectRelayUrl } from "./l7ConnectRelayUrl";
+
+const HOSTED_STORAGE_KEY = "l7code:connect-session:v1";
+
+interface StoredHostedSession {
+  readonly serverUrl: string;
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly expiresAt: number;
+  readonly user: L7ConnectUser;
+}
+
+export interface L7ConnectState {
+  readonly mode: "host" | "hosted";
+  readonly hydrated: boolean;
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly configured: boolean;
+  readonly serverUrl: string;
+  readonly user: L7ConnectUser | null;
+  readonly allowControlled: boolean;
+  readonly allowControlOthers: boolean;
+  readonly linked: boolean;
+  readonly tunnelConnected: boolean;
+}
+
+function detectMode(): "host" | "hosted" {
+  if (isElectron) return "host";
+  if (isHostedStaticApp()) return "hosted";
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]") {
+      return "host";
+    }
+  }
+  return "hosted";
+}
+
+function defaultServerUrl(mode: "host" | "hosted"): string {
+  if (mode === "hosted" && typeof window !== "undefined") {
+    const origin = normalizeL7ServerUrl(window.location.origin);
+    if (origin) return origin;
+  }
+  return "";
+}
+
+function nowMillis(): number {
+  return Date.now();
+}
+
+const initialMode = detectMode();
+let state: L7ConnectState = {
+  mode: initialMode,
+  hydrated: false,
+  busy: false,
+  error: null,
+  configured: false,
+  serverUrl: defaultServerUrl(initialMode),
+  user: null,
+  allowControlled: true,
+  allowControlOthers: true,
+  linked: false,
+  tunnelConnected: false,
+};
+
+let activeAccessToken: string | null = null;
+let activeRefreshToken: string | null = null;
+let activeExpiresAt = 0;
+let refreshInFlight: Promise<string | null> | null = null;
+
+const listeners = new Set<() => void>();
+
+function setState(patch: Partial<L7ConnectState>): void {
+  state = { ...state, ...patch };
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function readHostedStorage(): StoredHostedSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(HOSTED_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const rec = parsed as Record<string, unknown>;
+    const user = rec.user as Record<string, unknown> | undefined;
+    if (
+      typeof rec.serverUrl !== "string" ||
+      typeof rec.accessToken !== "string" ||
+      typeof rec.refreshToken !== "string" ||
+      typeof rec.expiresAt !== "number" ||
+      !user ||
+      typeof user.id !== "string" ||
+      typeof user.username !== "string"
+    ) {
+      return null;
+    }
+    return {
+      serverUrl: rec.serverUrl,
+      accessToken: rec.accessToken,
+      refreshToken: rec.refreshToken,
+      expiresAt: rec.expiresAt,
+      user: {
+        id: user.id,
+        username: user.username,
+        role: typeof user.role === "string" ? user.role : "user",
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeHostedStorage(session: StoredHostedSession | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (session === null) {
+      window.localStorage.removeItem(HOSTED_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(HOSTED_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function localApiUrl(pathname: string): string {
+  return resolvePrimaryEnvironmentHttpUrl(pathname);
+}
+
+async function readFreshAccessToken(): Promise<string | null> {
+  if (!state.configured || !state.serverUrl) return null;
+  if (activeAccessToken && activeExpiresAt > nowMillis() + 45_000) {
+    return activeAccessToken;
+  }
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      if (state.mode === "host") {
+        const res = await fetch(localApiUrl("/api/l7-connect/refresh"), { method: "POST" });
+        if (!res.ok) return activeAccessToken;
+        const data = (await res.json()) as {
+          accessToken?: string;
+          expiresAt?: number;
+          user?: L7ConnectUser;
+        };
+        if (typeof data.accessToken === "string") {
+          activeAccessToken = data.accessToken;
+          activeExpiresAt =
+            typeof data.expiresAt === "number" ? data.expiresAt : nowMillis() + 600_000;
+          if (data.user) setState({ user: data.user });
+          return activeAccessToken;
+        }
+        return null;
+      }
+      if (!activeRefreshToken) return null;
+      const refreshed = await l7Refresh({
+        serverUrl: state.serverUrl,
+        refreshToken: activeRefreshToken,
+      });
+      activeAccessToken = refreshed.accessToken;
+      activeRefreshToken = refreshed.refreshToken;
+      activeExpiresAt = refreshed.expiresAt;
+      writeHostedStorage(refreshed);
+      setState({ user: refreshed.user, serverUrl: refreshed.serverUrl });
+      return activeAccessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+function syncManagedRelayBinding(): void {
+  const allowDiscovery = state.mode === "hosted" || state.allowControlOthers;
+  if (state.configured && state.user && state.serverUrl && allowDiscovery) {
+    setL7ConnectRelayUrl(state.serverUrl);
+    setManagedRelaySession(appAtomRegistry, {
+      accountId: state.user.id,
+      readClerkToken: readFreshAccessToken,
+    });
+    void runAtomCommand(
+      appAtomRegistry,
+      relayEnvironmentDiscovery.refreshAfterMutation,
+      undefined,
+      {
+        reportFailure: false,
+        reportDefect: false,
+      },
+    );
+  } else {
+    setManagedRelaySession(appAtomRegistry, null);
+    if (!state.configured) {
+      setL7ConnectRelayUrl(null);
+    }
+    void runAtomCommand(appAtomRegistry, environmentCatalog.removeRelayEnvironments, undefined, {
+      reportFailure: false,
+      reportDefect: false,
+    });
+    void runtime
+      .runPromiseExit(
+        ManagedRelay.ManagedRelayClient.pipe(Effect.flatMap((client) => client.resetTokenCache)),
+      )
+      .catch(() => undefined);
+  }
+}
+
+export async function hydrateL7ConnectSession(): Promise<void> {
+  const mode = detectMode();
+  setState({ mode });
+  if (mode === "host") {
+    try {
+      const res = await fetch(localApiUrl("/api/l7-connect/config"), { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          configured?: boolean;
+          serverUrl?: string | null;
+          accessToken?: string | null;
+          expiresAt?: number | null;
+          user?: L7ConnectUser | null;
+          allowControlled?: boolean;
+          allowControlOthers?: boolean;
+          linked?: boolean;
+          tunnelConnected?: boolean;
+        };
+        activeAccessToken = data.accessToken ?? null;
+        activeExpiresAt = data.expiresAt ?? 0;
+        setState({
+          hydrated: true,
+          configured: Boolean(data.configured),
+          serverUrl: data.serverUrl ?? state.serverUrl,
+          user: data.user ?? null,
+          allowControlled: data.allowControlled !== false,
+          allowControlOthers: data.allowControlOthers !== false,
+          linked: Boolean(data.linked),
+          tunnelConnected: Boolean(data.tunnelConnected),
+          error: null,
+        });
+        syncManagedRelayBinding();
+        return;
+      }
+    } catch {
+      // Local host API unavailable (e.g. remote host opened via browser); fall through to hydrated state.
+    }
+    setState({ hydrated: true });
+    return;
+  }
+
+  const stored = readHostedStorage();
+  if (stored) {
+    activeAccessToken = stored.accessToken;
+    activeRefreshToken = stored.refreshToken;
+    activeExpiresAt = stored.expiresAt;
+    setState({
+      hydrated: true,
+      configured: true,
+      serverUrl: stored.serverUrl,
+      user: stored.user,
+      linked: true,
+      tunnelConnected: false,
+      error: null,
+    });
+    syncManagedRelayBinding();
+  } else {
+    setState({
+      hydrated: true,
+      configured: false,
+      serverUrl: defaultServerUrl("hosted"),
+      user: null,
+    });
+  }
+}
+
+export async function signInL7Connect(input: {
+  readonly serverUrl: string;
+  readonly username: string;
+  readonly password: string;
+  readonly allowControlled?: boolean;
+  readonly allowControlOthers?: boolean;
+}): Promise<boolean> {
+  const normalized = normalizeL7ServerUrl(input.serverUrl);
+  if (!normalized) {
+    setState({
+      error: msg("Server URL must be a valid https:// URL (or http://localhost for development)."),
+    });
+    return false;
+  }
+  setState({ busy: true, error: null });
+  try {
+    if (state.mode === "host") {
+      const res = await fetch(localApiUrl("/api/l7-connect/login"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          serverUrl: normalized,
+          username: input.username.trim(),
+          password: input.password,
+          allowControlled: input.allowControlled !== false,
+          allowControlOthers: input.allowControlOthers !== false,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        serverUrl?: string;
+        accessToken?: string;
+        expiresAt?: number;
+        user?: L7ConnectUser;
+        allowControlled?: boolean;
+        allowControlOthers?: boolean;
+        linked?: boolean;
+        tunnelConnected?: boolean;
+      };
+      if (!res.ok || !data.user || !data.accessToken) {
+        setState({
+          busy: false,
+          error: data.error ?? `${msg("Sign in failed")} (${res.status})`,
+        });
+        return false;
+      }
+      activeAccessToken = data.accessToken;
+      activeExpiresAt = data.expiresAt ?? nowMillis() + 900_000;
+      setState({
+        busy: false,
+        error: null,
+        configured: true,
+        serverUrl: data.serverUrl ?? normalized,
+        user: data.user,
+        allowControlled: data.allowControlled !== false,
+        allowControlOthers: data.allowControlOthers !== false,
+        linked: Boolean(data.linked),
+        tunnelConnected: Boolean(data.tunnelConnected),
+      });
+      syncManagedRelayBinding();
+      return true;
+    }
+
+    const session = await l7Login({
+      serverUrl: normalized,
+      username: input.username,
+      password: input.password,
+      deviceLabel: "l7-web",
+    });
+    activeAccessToken = session.accessToken;
+    activeRefreshToken = session.refreshToken;
+    activeExpiresAt = session.expiresAt;
+    writeHostedStorage(session);
+    setState({
+      busy: false,
+      error: null,
+      configured: true,
+      serverUrl: session.serverUrl,
+      user: session.user,
+      linked: true,
+    });
+    syncManagedRelayBinding();
+    return true;
+  } catch (error) {
+    setState({
+      busy: false,
+      error: error instanceof Error ? error.message : msg("Could not sign in to L7 Connect."),
+    });
+    return false;
+  }
+}
+
+export async function updateL7ConnectPolicy(patch: {
+  readonly allowControlled?: boolean;
+  readonly allowControlOthers?: boolean;
+}): Promise<void> {
+  if (state.mode !== "host" || !state.configured) return;
+  setState({ busy: true, error: null });
+  try {
+    const res = await fetch(localApiUrl("/api/l7-connect/policy"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      allowControlled?: boolean;
+      allowControlOthers?: boolean;
+      error?: string;
+    };
+    if (!res.ok) {
+      setState({
+        busy: false,
+        error: data.error ?? `${msg("Failed to update policy")} (${res.status})`,
+      });
+      return;
+    }
+    setState({
+      busy: false,
+      allowControlled: data.allowControlled ?? state.allowControlled,
+      allowControlOthers: data.allowControlOthers ?? state.allowControlOthers,
+    });
+    syncManagedRelayBinding();
+  } catch (error) {
+    setState({
+      busy: false,
+      error: error instanceof Error ? error.message : msg("Failed to update policy."),
+    });
+  }
+}
+
+export async function signOutL7Connect(): Promise<void> {
+  setState({ busy: true, error: null });
+  try {
+    if (state.mode === "host") {
+      await fetch(localApiUrl("/api/l7-connect/logout"), { method: "POST" }).catch(() => undefined);
+    } else if (state.serverUrl && activeRefreshToken) {
+      await l7Logout({ serverUrl: state.serverUrl, refreshToken: activeRefreshToken });
+      writeHostedStorage(null);
+    }
+  } finally {
+    activeAccessToken = null;
+    activeRefreshToken = null;
+    activeExpiresAt = 0;
+    setState({
+      busy: false,
+      error: null,
+      configured: false,
+      user: null,
+      linked: false,
+      tunnelConnected: false,
+      serverUrl: state.mode === "hosted" ? defaultServerUrl("hosted") : state.serverUrl,
+    });
+    syncManagedRelayBinding();
+  }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): L7ConnectState {
+  return state;
+}
+
+export function useL7ConnectState(): L7ConnectState {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

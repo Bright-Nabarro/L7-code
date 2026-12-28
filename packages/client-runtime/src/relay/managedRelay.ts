@@ -396,6 +396,7 @@ export interface ManagedRelayAuthorization {
 
 export interface ManagedRelayClientLayerOptions {
   readonly relayUrl: string;
+  readonly getRelayUrl?: () => string | null;
   readonly clientId: RelayPublicClientId;
   readonly accessTokenStore?: ManagedRelayAccessTokenStore;
 }
@@ -622,7 +623,7 @@ function disabledManagedRelayClient(relayUrl: string): ManagedRelayClient["Servi
 }
 
 /** @public */
-export const make = Effect.fn("ManagedRelayClient.make")(function* (
+const makeStatic = Effect.fn("ManagedRelayClient.makeStatic")(function* (
   options: ManagedRelayClientLayerOptions,
 ) {
   const relayUrl = normalizeSecureRelayUrl(options.relayUrl);
@@ -1254,6 +1255,78 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
         }),
     ).pipe(Effect.withSpan("clientRuntime.managedRelay.resetTokenCache"), withRelayClientTracing),
   });
+});
+
+/** @public */
+export const make = Effect.fn("ManagedRelayClient.make")(function* (
+  options: ManagedRelayClientLayerOptions,
+) {
+  const getRelayUrl = options.getRelayUrl;
+  if (!getRelayUrl) {
+    return yield* makeStatic(options);
+  }
+
+  const services = yield* Effect.context<Effect.Services<ReturnType<typeof makeStatic>>>();
+  let cached: { readonly url: string; readonly client: ManagedRelayClient["Service"] } | null =
+    null;
+
+  const resolveDelegate = Effect.fn("ManagedRelayClient.resolveDelegate")(function* () {
+    const raw = getRelayUrl() ?? "";
+    const normalized = normalizeSecureRelayUrl(raw);
+    if (normalized === null) {
+      return yield* new ManagedRelayUrlInvalidError({ relayUrl: raw });
+    }
+    if (cached && cached.url === normalized) {
+      return cached.client;
+    }
+    const client = yield* makeStatic({
+      relayUrl: normalized,
+      clientId: options.clientId,
+      ...(options.accessTokenStore ? { accessTokenStore: options.accessTokenStore } : {}),
+    }).pipe(Effect.provideContext(services));
+    cached = { url: normalized, client };
+    return client;
+  });
+
+  const service: ManagedRelayClient["Service"] = {
+    get relayUrl() {
+      return normalizeSecureRelayUrl(getRelayUrl() ?? "") ?? options.relayUrl;
+    },
+    listEnvironments: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.listEnvironments(input))),
+    listDevices: (input) => resolveDelegate().pipe(Effect.flatMap((d) => d.listDevices(input))),
+    createEnvironmentLinkChallenge: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.createEnvironmentLinkChallenge(input))),
+    linkEnvironment: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.linkEnvironment(input))),
+    unlinkEnvironment: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.unlinkEnvironment(input))),
+    listHostRequests: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.listHostRequests(input))),
+    approveHostRequest: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.approveHostRequest(input))),
+    rejectHostRequest: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.rejectHostRequest(input))),
+    getT3ChatLink: (input) => resolveDelegate().pipe(Effect.flatMap((d) => d.getT3ChatLink(input))),
+    createT3ChatLinkRequest: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.createT3ChatLinkRequest(input))),
+    unlinkT3Chat: (input) => resolveDelegate().pipe(Effect.flatMap((d) => d.unlinkT3Chat(input))),
+    getEnvironmentStatus: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.getEnvironmentStatus(input))),
+    connectEnvironment: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.connectEnvironment(input))),
+    registerDevice: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.registerDevice(input))),
+    unregisterDevice: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.unregisterDevice(input))),
+    getAgentActivitySnapshot: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.getAgentActivitySnapshot(input))),
+    registerLiveActivity: (input) =>
+      resolveDelegate().pipe(Effect.flatMap((d) => d.registerLiveActivity(input))),
+    resetTokenCache: Effect.suspend(() => (cached ? cached.client.resetTokenCache : Effect.void)),
+  };
+
+  return ManagedRelayClient.of(service);
 });
 
 export const layer = (options: ManagedRelayClientLayerOptions) =>

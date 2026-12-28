@@ -8,11 +8,13 @@ import { type ReactNode, useState } from "react";
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "../env";
+import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { InstallT3Commands } from "./InstallT3Commands";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "./clerk/useT3ConnectAuthPrompt";
 import { CloudEnvironmentConnectRows } from "./cloud/CloudEnvironmentConnectList";
+import { L7ConnectHostedSteps } from "./cloud/L7ConnectPanel";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
@@ -21,6 +23,7 @@ import { WorkspacePageHeader } from "./WorkspacePageHeader";
 /** Home screen for the hosted app before any computer is added. */
 export function HostedEmptyState() {
   const cloudEnabled = hasCloudPublicConfig();
+  const l7Hosted = !cloudEnabled && isHostedStaticApp();
   const localEnvironmentOff = isLocalEnvironmentDisabled();
 
   return (
@@ -42,7 +45,7 @@ export function HostedEmptyState() {
             <EmptyDescription>
               {localEnvironmentOff ? (
                 <T>Turn it back on, or connect a different computer.</T>
-              ) : cloudEnabled ? (
+              ) : cloudEnabled || l7Hosted ? (
                 <T>Your agents run on your computer.</T>
               ) : (
                 <T>Your agents run on your computer. Start T3 Code there first.</T>
@@ -54,6 +57,8 @@ export function HostedEmptyState() {
               <Button render={<Link to="/settings/connections" />} size="sm">
                 <T>Open Environments</T>
               </Button>
+            ) : l7Hosted ? (
+              <L7ConnectHostedSteps />
             ) : (
               <ol className="w-full space-y-4 text-left">
                 {cloudEnabled ? <T3ConnectSteps /> : <PairingSteps />}

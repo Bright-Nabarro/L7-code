@@ -40,6 +40,17 @@ export function isHostedStaticApp(url?: URL): boolean {
     return true;
   }
 
+  if (import.meta.env.VITE_L7_HOSTED_STATIC === "true") {
+    return true;
+  }
+
+  if (
+    typeof document !== "undefined" &&
+    document.querySelector('meta[name="l7-hosted-app"]')?.getAttribute("content") === "1"
+  ) {
+    return true;
+  }
+
   if (url === undefined && (typeof window === "undefined" || window.location === undefined)) {
     return false;
   }
