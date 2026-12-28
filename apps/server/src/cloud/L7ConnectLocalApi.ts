@@ -143,7 +143,38 @@ function isDirectLocalRequest(request: HttpServerRequest.HttpServerRequest): boo
     | { readonly socket?: { readonly remoteAddress?: string }; readonly remoteAddress?: string }
     | undefined;
   const remote = src?.socket?.remoteAddress ?? src?.remoteAddress ?? "";
-  return remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+  if (remote !== "127.0.0.1" && remote !== "::1" && remote !== "::ffff:127.0.0.1") {
+    return false;
+  }
+  const secFetchSite = request.headers["sec-fetch-site"];
+  if (
+    typeof secFetchSite === "string" &&
+    secFetchSite !== "" &&
+    secFetchSite !== "same-origin" &&
+    secFetchSite !== "none"
+  ) {
+    return false;
+  }
+  const origin = request.headers["origin"];
+  if (typeof origin === "string" && origin !== "") {
+    try {
+      const parsed = new URL(origin);
+      const host = parsed.hostname.toLowerCase();
+      const isLoopbackOrigin =
+        host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+      if (!isLoopbackOrigin && parsed.protocol !== "file:" && parsed.protocol !== "app:") {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasJsonContentType(request: HttpServerRequest.HttpServerRequest): boolean {
+  const ct = request.headers["content-type"];
+  return typeof ct === "string" && ct.toLowerCase().includes("application/json");
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -248,6 +279,9 @@ export const layer = Layer.mergeAll(
       if (!isDirectLocalRequest(request)) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
+      if (!hasJsonContentType(request)) {
+        return jsonResponse({ error: "application/json content-type required" }, 415);
+      }
       const bodyText = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
       const payloadOpt = yield* decodeLoginBody(bodyText).pipe(Effect.option);
       if (Option.isNone(payloadOpt)) {
@@ -331,7 +365,7 @@ export const layer = Layer.mergeAll(
 
       const endpointHttp = `${normalizedUrl}/env/${encodeURIComponent(envId)}`;
       const endpointWs = endpointHttp.replace(/^http/u, "ws");
-      const proofOpt = yield* cloudLink
+      const proofRes = yield* cloudLink
         .linkProof({
           challenge: chJson.challenge,
           relayIssuer: normalizedUrl,
@@ -345,15 +379,18 @@ export const layer = Layer.mergeAll(
             localHttpPort: localPort,
           },
         })
-        .pipe(Effect.option);
-      if (Option.isNone(proofOpt)) {
-        return jsonResponse({ error: "Failed to sign host link proof." }, 500);
+        .pipe(Effect.result);
+      if (Result.isFailure(proofRes)) {
+        return jsonResponse(
+          { error: `Failed to sign host link proof: ${proofRes.failure.message}` },
+          500,
+        );
       }
 
       const linkResOpt = yield* postJson(
         `${normalizedUrl}/v1/client/environment-links`,
         {
-          proof: proofOpt.value,
+          proof: proofRes.success,
           notificationsEnabled: false,
           liveActivitiesEnabled: false,
           managedTunnelsEnabled: true,
@@ -472,6 +509,9 @@ export const layer = Layer.mergeAll(
       if (!isDirectLocalRequest(request)) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
+      if (!hasJsonContentType(request)) {
+        return jsonResponse({ error: "application/json content-type required" }, 415);
+      }
       const bodyText = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
       const payloadOpt = yield* decodePolicyBody(bodyText).pipe(Effect.option);
       if (Option.isNone(payloadOpt)) {
@@ -503,7 +543,7 @@ export const layer = Layer.mergeAll(
       const serverEnv = yield* ServerEnvironment.ServerEnvironment;
       const envId = yield* serverEnv.getEnvironmentId;
       const activeSession = yield* ensureFreshStoredSession(config.stateDir, next);
-      yield* postJson(
+      const patchResOpt = yield* postJson(
         `${activeSession.serverUrl}/v1/l7/environments/${encodeURIComponent(envId)}/policy`,
         {
           allow_controlled: activeSession.allowControlled,
@@ -511,6 +551,19 @@ export const layer = Layer.mergeAll(
         },
         { method: "PATCH", bearer: activeSession.accessToken },
       );
+      if (Option.isNone(patchResOpt) || !patchResOpt.value.ok) {
+        yield* writeStoredConfig(config.stateDir, stored);
+        getActiveSelfHostedTunnel()?.setPolicy({
+          allowControlled: stored.allowControlled,
+          allowControlOthers: stored.allowControlOthers,
+        });
+        return jsonResponse(
+          {
+            error: `Failed to sync policy with L7 Connect (${Option.isSome(patchResOpt) ? patchResOpt.value.status : "network"})`,
+          },
+          502,
+        );
+      }
       return jsonResponse({
         ok: true,
         allowControlled: activeSession.allowControlled,
