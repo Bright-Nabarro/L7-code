@@ -32,7 +32,8 @@ export function normalizeHttpBaseUrl(rawValue: string): string {
     throw new Error(`Endpoint must use HTTP or HTTPS. Received ${url.protocol}`);
   }
 
-  url.pathname = "/";
+  const trimmedPath = url.pathname.replace(/\/+$/u, "");
+  url.pathname = trimmedPath.length > 0 ? trimmedPath : "/";
   url.search = "";
   url.hash = "";
   return url.toString();

@@ -23,4 +23,13 @@ describe("createAdvertisedEndpoint", () => {
     expect(endpoint.compatibility.desktopApp).toBe("compatible");
     expect(endpoint.wsBaseUrl).toBe("ws://192.168.1.10:8317/");
   });
+
+  it("preserves single-domain /env/<id> path prefixes for L7 Connect endpoints", () => {
+    const endpoint = createAdvertisedEndpoint({
+      ...input,
+      httpBaseUrl: "https://connect.example.com/env/env-alpha/",
+    });
+    expect(endpoint.httpBaseUrl).toBe("https://connect.example.com/env/env-alpha");
+    expect(endpoint.wsBaseUrl).toBe("wss://connect.example.com/env/env-alpha");
+  });
 });
