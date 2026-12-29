@@ -485,7 +485,9 @@ export async function signInL7Connect(input: {
       serverUrl: normalized,
       username: input.username,
       password: input.password,
-      deviceLabel: "l7-web",
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- product client label
+      deviceLabel: "desktopBridge" in window ? "L7 Code Desktop" : "L7 Code Web",
+      clientType: "desktopBridge" in window ? "desktop" : "web",
     });
     activeAccessToken = session.accessToken;
     activeRefreshToken = session.refreshToken;

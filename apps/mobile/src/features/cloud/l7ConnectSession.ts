@@ -10,9 +10,11 @@ import {
 } from "@t3tools/client-runtime/relay";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
+import * as Device from "expo-device";
 import * as SecureStore from "expo-secure-store";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 
 import { runtime } from "../../lib/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -197,11 +199,17 @@ export async function signInMobileL7Connect(input: {
   }
   setState({ busy: true, error: null });
   try {
+    const platformOS =
+      Platform.OS === "ios" ? "iOS" : Platform.OS === "android" ? "Android" : undefined;
+    const model = Device.modelName?.trim() || Device.deviceName?.trim() || "";
+    const deviceLabel = [platformOS ?? "Mobile", model].filter(Boolean).join(" · ");
     const session = await l7Login({
       serverUrl: normalized,
       username: input.username,
       password: input.password,
-      deviceLabel: "l7-mobile",
+      deviceLabel,
+      clientType: "mobile",
+      ...(platformOS ? { platformOS } : {}),
     });
     activeAccessToken = session.accessToken;
     activeRefreshToken = session.refreshToken;

@@ -71,6 +71,8 @@ export async function l7Login(input: {
   readonly username: string;
   readonly password: string;
   readonly deviceLabel?: string;
+  readonly clientType?: string;
+  readonly platformOS?: string;
   readonly fetchImpl?: typeof globalThis.fetch;
 }): Promise<L7ConnectAuthTokens> {
   const normalized = normalizeL7ServerUrl(input.serverUrl);
@@ -89,6 +91,8 @@ export async function l7Login(input: {
       username: input.username.trim(),
       password: input.password,
       device_label: input.deviceLabel ?? "L7 Client",
+      ...(input.clientType ? { client_type: input.clientType } : {}),
+      ...(input.platformOS ? { platform_os: input.platformOS } : {}),
     }),
   });
   const data = await readJsonSafe(response);

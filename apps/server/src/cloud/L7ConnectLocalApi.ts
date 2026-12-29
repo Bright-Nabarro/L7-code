@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -303,10 +304,16 @@ export const layer = Layer.mergeAll(
       const allowControlled = payload.allowControlled !== false;
       const allowControlOthers = payload.allowControlOthers !== false;
 
+      const hostName = (yield* HostProcess.Hostname).trim();
+      const rawPlatform = yield* HostProcess.Platform;
+      const platformOS =
+        rawPlatform === "win32" ? "Windows" : rawPlatform === "darwin" ? "macOS" : "Linux";
       const loginResOpt = yield* postJson(`${normalizedUrl}/v1/auth/login`, {
         username,
         password,
-        device_label: "L7 Code Host",
+        device_label: hostName ? `L7 Host · ${hostName}` : "L7 Code Host",
+        client_type: "host",
+        platform_os: platformOS,
       });
       if (Option.isNone(loginResOpt)) {
         return jsonResponse({ error: `Could not reach ${normalizedUrl}` }, 502);
