@@ -59,6 +59,7 @@ import {
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { useL7ConnectState } from "~/cloud/l7ConnectSession";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/access-settings";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -1048,6 +1049,8 @@ export function CloudRemoteEnvironmentRows({
   readonly savedEnvironments: ReadonlyArray<EnvironmentPresentation>;
   readonly only?: EnvironmentId;
 }) {
+  const l7 = useL7ConnectState();
+  const l7DiscoveryEnabled = l7.configured && (l7.mode === "hosted" || l7.allowControlOthers);
   if (only !== undefined) {
     return (
       <CloudEnvironmentConnectRows
@@ -1057,7 +1060,7 @@ export function CloudRemoteEnvironmentRows({
       />
     );
   }
-  return hasCloudPublicConfig() ? (
+  return hasCloudPublicConfig() || l7DiscoveryEnabled ? (
     <CloudEnvironmentConnectRows
       primaryEnvironmentId={primaryEnvironmentId}
       savedEnvironments={savedEnvironments}

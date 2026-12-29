@@ -1,4 +1,8 @@
 import {
+  RelayConnectionRegistration,
+  RelayConnectionTarget,
+} from "@t3tools/client-runtime/connection";
+import {
   l7Login,
   l7Logout,
   l7Refresh,
@@ -8,6 +12,7 @@ import {
   type L7ConnectUser,
 } from "@t3tools/client-runtime/relay";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
@@ -16,12 +21,17 @@ import { environmentCatalog } from "../connection/catalog";
 import { isElectron } from "../env";
 import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary/target";
 import { isHostedStaticApp } from "../hostedPairing";
+import { isPageInView } from "../lib/documentActivity";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { environmentPresentations } from "../state/presentation";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { relayEnvironmentDiscovery } from "../state/relay";
 import { setL7ConnectRelayUrl } from "./l7ConnectRelayUrl";
 
 const HOSTED_STORAGE_KEY = "l7code:connect-session:v1";
+const AUTO_CONNECTED_STORAGE_KEY = "l7code:connect-auto-added:v1";
+const DISCOVERY_POLL_INTERVAL_MS = 30_000;
 
 interface StoredHostedSession {
   readonly serverUrl: string;
@@ -88,8 +98,115 @@ let activeAccessToken: string | null = null;
 let activeRefreshToken: string | null = null;
 let activeExpiresAt = 0;
 let refreshInFlight: Promise<string | null> | null = null;
+let discoveryPollTimer: ReturnType<typeof setInterval> | null = null;
+let discoverySubscriptionStarted = false;
+const autoConnectingIds = new Set<EnvironmentId>();
 
 const listeners = new Set<() => void>();
+
+function readAutoConnectedIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(AUTO_CONNECTED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeAutoConnectedIds(ids: ReadonlySet<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (ids.size === 0) {
+      window.localStorage.removeItem(AUTO_CONNECTED_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(AUTO_CONNECTED_STORAGE_KEY, JSON.stringify([...ids]));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function autoConnectDiscoveredEnvironments(): void {
+  const allowDiscovery = state.mode === "hosted" || state.allowControlOthers;
+  if (!state.configured || !state.user || !state.serverUrl || !allowDiscovery) {
+    return;
+  }
+  const discovery = appAtomRegistry.get(relayEnvironmentDiscovery.stateValueAtom);
+  if (discovery.environments.size === 0) {
+    return;
+  }
+  const primaryEnvironmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
+  const existing = appAtomRegistry.get(environmentPresentations.presentationsAtom);
+  const remembered = readAutoConnectedIds();
+  let rememberedChanged = false;
+
+  for (const { environment } of discovery.environments.values()) {
+    const envId = environment.environmentId;
+    if (envId === primaryEnvironmentId) continue;
+    if (existing.has(envId)) {
+      if (!remembered.has(envId)) {
+        remembered.add(envId);
+        rememberedChanged = true;
+      }
+      continue;
+    }
+    if (remembered.has(envId) || autoConnectingIds.has(envId)) continue;
+
+    autoConnectingIds.add(envId);
+    remembered.add(envId);
+    rememberedChanged = true;
+    void runAtomCommand(
+      appAtomRegistry,
+      environmentCatalog.register,
+      new RelayConnectionRegistration({
+        target: new RelayConnectionTarget({
+          environmentId: envId,
+          label: environment.label,
+        }),
+      }),
+      { reportFailure: false, reportDefect: false },
+    ).finally(() => {
+      autoConnectingIds.delete(envId);
+    });
+  }
+
+  if (rememberedChanged) {
+    writeAutoConnectedIds(remembered);
+  }
+}
+
+function ensureDiscoverySubscription(): void {
+  if (discoverySubscriptionStarted) return;
+  discoverySubscriptionStarted = true;
+  appAtomRegistry.subscribe(relayEnvironmentDiscovery.stateValueAtom, () => {
+    autoConnectDiscoveredEnvironments();
+  });
+  appAtomRegistry.subscribe(primaryEnvironmentIdAtom, () => {
+    autoConnectDiscoveredEnvironments();
+  });
+}
+
+function setDiscoveryPollingEnabled(enabled: boolean): void {
+  if (!enabled) {
+    if (discoveryPollTimer !== null) {
+      clearInterval(discoveryPollTimer);
+      discoveryPollTimer = null;
+    }
+    return;
+  }
+  if (discoveryPollTimer !== null || typeof window === "undefined") return;
+  discoveryPollTimer = setInterval(() => {
+    if (!isPageInView(window)) return;
+    void runAtomCommand(appAtomRegistry, relayEnvironmentDiscovery.refresh, undefined, {
+      reportFailure: false,
+      reportDefect: false,
+    });
+  }, DISCOVERY_POLL_INTERVAL_MS);
+}
 
 function setState(patch: Partial<L7ConnectState>): void {
   state = { ...state, ...patch };
@@ -197,6 +314,7 @@ async function readFreshAccessToken(): Promise<string | null> {
 }
 
 function syncManagedRelayBinding(): void {
+  ensureDiscoverySubscription();
   const allowDiscovery = state.mode === "hosted" || state.allowControlOthers;
   if (state.configured && state.user && state.serverUrl && allowDiscovery) {
     setL7ConnectRelayUrl(state.serverUrl);
@@ -204,6 +322,7 @@ function syncManagedRelayBinding(): void {
       accountId: state.user.id,
       readClerkToken: readFreshAccessToken,
     });
+    setDiscoveryPollingEnabled(true);
     void runAtomCommand(
       appAtomRegistry,
       relayEnvironmentDiscovery.refreshAfterMutation,
@@ -213,7 +332,10 @@ function syncManagedRelayBinding(): void {
         reportDefect: false,
       },
     );
+    autoConnectDiscoveredEnvironments();
   } else {
+    setDiscoveryPollingEnabled(false);
+    writeAutoConnectedIds(new Set());
     setManagedRelaySession(appAtomRegistry, null);
     if (!state.configured) {
       setL7ConnectRelayUrl(null);

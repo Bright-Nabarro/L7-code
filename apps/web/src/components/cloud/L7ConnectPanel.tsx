@@ -11,6 +11,7 @@ import {
   useL7ConnectState,
 } from "../../cloud/l7ConnectSession";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
+import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { Button } from "../ui/button";
 import {
@@ -176,9 +177,7 @@ export function L7ConnectSettingsSection() {
                 <Button
                   size="xs"
                   variant="ghost"
-                  render={
-                    <a href={`${l7.serverUrl}/console`} target="_blank" rel="noreferrer noopener" />
-                  }
+                  render={<a href={l7.serverUrl} target="_blank" rel="noreferrer noopener" />}
                 >
                   <ExternalLinkIcon className="size-3.5" />
                   <span>
@@ -338,10 +337,16 @@ export function L7ConnectHostedSteps() {
 
 export function L7ConnectSidebarButton() {
   const l7 = useL7ConnectState();
+  const { environments } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const gt = useGT();
   const [open, setOpen] = useState(false);
 
   if (hasCloudPublicConfig()) return null;
+  const savedEnvironments = environments.filter(
+    (environment) => environment.entry.target._tag !== "PrimaryConnectionTarget",
+  );
+  const showRemoteList = l7.configured && (l7.mode === "hosted" || l7.allowControlOthers);
 
   return (
     <>
@@ -400,6 +405,39 @@ export function L7ConnectSidebarButton() {
                   </div>
                 ) : null}
                 {l7.error ? <p className="text-xs text-destructive">{l7.error}</p> : null}
+                {showRemoteList ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        <T>Remote machines</T>
+                      </span>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        disabled={l7.busy}
+                        onClick={() => void hydrateL7ConnectSession()}
+                      >
+                        <RefreshCwIcon className="size-3" />
+                        <span>
+                          <T>Refresh</T>
+                        </span>
+                      </Button>
+                    </div>
+                    <div className="overflow-hidden rounded-lg border border-border/60">
+                      <CloudEnvironmentConnectRows
+                        primaryEnvironmentId={primaryEnvironmentId}
+                        savedEnvironments={savedEnvironments}
+                        showSavedEnvironments
+                        refreshWhileEmpty
+                        empty={
+                          <p className="px-3 py-2 text-xs text-muted-foreground">
+                            <T>No other online machines found yet.</T>
+                          </p>
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <L7ConnectSignInForm onSuccess={() => setOpen(false)} />
@@ -411,9 +449,7 @@ export function L7ConnectSidebarButton() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  render={
-                    <a href={`${l7.serverUrl}/console`} target="_blank" rel="noreferrer noopener" />
-                  }
+                  render={<a href={l7.serverUrl} target="_blank" rel="noreferrer noopener" />}
                 >
                   <ExternalLinkIcon className="size-3.5" />
                   <span>
