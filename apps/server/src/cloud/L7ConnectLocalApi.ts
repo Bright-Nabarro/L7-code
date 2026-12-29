@@ -306,12 +306,15 @@ export const layer = Layer.mergeAll(
 
       const hostName = (yield* HostProcess.Hostname).trim();
       const rawPlatform = yield* HostProcess.Platform;
+      const serverEnv = yield* ServerEnvironment.ServerEnvironment;
+      const envId = yield* serverEnv.getEnvironmentId;
       const platformOS =
         rawPlatform === "win32" ? "Windows" : rawPlatform === "darwin" ? "macOS" : "Linux";
       const loginResOpt = yield* postJson(`${normalizedUrl}/v1/auth/login`, {
         username,
         password,
         device_label: hostName ? `L7 Host · ${hostName}` : "L7 Code Host",
+        client_id: `host:${envId}`,
         client_type: "host",
         platform_os: platformOS,
       });
@@ -342,9 +345,7 @@ export const layer = Layer.mergeAll(
       yield* writeStoredConfig(config.stateDir, stored);
 
       const cloudLink = yield* CloudLink.CloudLink;
-      const serverEnv = yield* ServerEnvironment.ServerEnvironment;
       const httpServer = yield* HttpServer.HttpServer;
-      const envId = yield* serverEnv.getEnvironmentId;
       const addr = httpServer.address;
       const localPort = typeof addr === "object" && "port" in addr ? addr.port : config.port;
       const localHost = "127.0.0.1";

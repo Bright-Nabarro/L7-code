@@ -23,6 +23,28 @@ import { removeCloudEnvironments } from "./cloud-drafts";
 import { setL7ConnectRelayUrl } from "./l7ConnectRelayUrl";
 
 const SECURE_STORE_KEY = "l7code.connect.session.v1";
+const CLIENT_ID_STORE_KEY = "l7code.connect.clientId.v1";
+
+async function readOrCreateMobileClientId(): Promise<string> {
+  try {
+    const existing = await SecureStore.getItemAsync(CLIENT_ID_STORE_KEY);
+    if (existing && existing.trim().length > 0) return existing.trim();
+  } catch {
+    // ignore keystore errors on unsupported test runtimes
+  }
+  const randomPart =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- plain async helper outside Effect fibers
+        globalThis.crypto.randomUUID()
+      : `${nowMillis().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  const generated = `mobile-${randomPart}`;
+  try {
+    await SecureStore.setItemAsync(CLIENT_ID_STORE_KEY, generated);
+  } catch {
+    // ignore keystore errors on unsupported test runtimes
+  }
+  return generated;
+}
 
 export interface MobileL7ConnectState {
   readonly hydrated: boolean;
@@ -203,11 +225,13 @@ export async function signInMobileL7Connect(input: {
       Platform.OS === "ios" ? "iOS" : Platform.OS === "android" ? "Android" : undefined;
     const model = Device.modelName?.trim() || Device.deviceName?.trim() || "";
     const deviceLabel = [platformOS ?? "Mobile", model].filter(Boolean).join(" · ");
+    const clientId = await readOrCreateMobileClientId();
     const session = await l7Login({
       serverUrl: normalized,
       username: input.username,
       password: input.password,
       deviceLabel,
+      clientId,
       clientType: "mobile",
       ...(platformOS ? { platformOS } : {}),
     });

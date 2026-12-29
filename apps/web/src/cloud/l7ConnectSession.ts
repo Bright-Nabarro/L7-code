@@ -31,7 +31,30 @@ import { setL7ConnectRelayUrl } from "./l7ConnectRelayUrl";
 
 const HOSTED_STORAGE_KEY = "l7code:connect-session:v1";
 const AUTO_CONNECTED_STORAGE_KEY = "l7code:connect-auto-added:v1";
+const CLIENT_ID_STORAGE_KEY = "l7code:connect-client-id:v1";
 const DISCOVERY_POLL_INTERVAL_MS = 30_000;
+
+function readOrCreateWebClientId(): string {
+  try {
+    const existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY)?.trim();
+    if (existing) return existing;
+  } catch {
+    // ignore storage errors
+  }
+  const prefix = isElectron ? "desktop" : "web";
+  const randomPart =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- plain async helper outside Effect fibers
+        globalThis.crypto.randomUUID()
+      : `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  const generated = `${prefix}-${randomPart}`;
+  try {
+    window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, generated);
+  } catch {
+    // ignore storage errors
+  }
+  return generated;
+}
 
 interface StoredHostedSession {
   readonly serverUrl: string;
@@ -486,8 +509,9 @@ export async function signInL7Connect(input: {
       username: input.username,
       password: input.password,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- product client label
-      deviceLabel: "desktopBridge" in window ? "L7 Code Desktop" : "L7 Code Web",
-      clientType: "desktopBridge" in window ? "desktop" : "web",
+      deviceLabel: isElectron ? "L7 Code Desktop" : "L7 Code Web",
+      clientId: readOrCreateWebClientId(),
+      clientType: isElectron ? "desktop" : "web",
     });
     activeAccessToken = session.accessToken;
     activeRefreshToken = session.refreshToken;
