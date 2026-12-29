@@ -309,9 +309,9 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                   ? {
                       T3_BOOT_SERVICE_UNIT:
                         platform === "win32"
-                          ? "t3code-task.xml"
+                          ? "l7code-task.xml"
                           : platform === "darwin"
-                            ? "com.t3tools.l7code.service.plist"
+                            ? "com.l7.code.service.plist"
                             : "l7code.service",
                     }
                   : {}),
@@ -1055,9 +1055,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const plan = yield* service.install();
 
       expect(
-        plan.unitPath.endsWith(
-          path.join("Library", "LaunchAgents", "com.t3tools.l7code.service.plist"),
-        ),
+        plan.unitPath.endsWith(path.join("Library", "LaunchAgents", "com.l7.code.service.plist")),
       ).toBe(true);
       expect(yield* fs.readFileString(plan.unitPath)).toContain(
         `    <key>PATH</key>\n    <string>${macInstallerPath}:/usr/local/bin:/usr/sbin:/sbin</string>`,
@@ -1095,7 +1093,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect((yield* service.status).installed).toBe(false);
       expect(commands.some((command) => command.startsWith("systemctl "))).toBe(false);
       // launchd can take 90s to bootout; the runner's 60s default could let bootstrap race it.
-      expect(timeouts.get("launchctl bootout --wait gui/501/com.t3tools.l7code.service")).toEqual(
+      expect(timeouts.get("launchctl bootout --wait gui/501/com.l7.code.service")).toEqual(
         Duration.seconds(120),
       );
     }),
@@ -1136,7 +1134,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const task = decodeServiceUnit(yield* fs.readFile(plan.unitPath));
 
       expect(plan.unitPath).toBe(
-        path.join(path.dirname(plan.baseDir), "AppData", "Local", "t3code", "t3code-task.xml"),
+        path.join(path.dirname(plan.baseDir), "AppData", "Local", "l7code", "l7code-task.xml"),
       );
       expect(BootService.bootServiceProgramOf(task)).toBe(runtime.entryPath);
       expect(BootService.bootServiceBaseDirOf(task)).toBe(plan.baseDir);
@@ -1533,7 +1531,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     Effect.gen(function* () {
       const { service, control } = yield* makeHarness("darwin");
       yield* service.install();
-      control.failCommand = "launchctl bootout --wait gui/501/com.t3tools.l7code.service";
+      control.failCommand = "launchctl bootout --wait gui/501/com.l7.code.service";
 
       yield* service.install();
       expect((yield* service.status).current).toBe(true);
