@@ -1,5 +1,7 @@
 import * as NodeNet from "node:net";
-import { WebSocket as UndiciWebSocket } from "undici";
+import type { WebSocket as UndiciWebSocket } from "undici";
+
+const RuntimeWebSocket = globalThis.WebSocket as unknown as typeof UndiciWebSocket;
 
 const FRAME_OPEN = 0x01;
 const FRAME_OPEN_OK = 0x02;
@@ -108,7 +110,7 @@ export class SelfHostedTunnelClient {
     if (!this.policy.allowControlled) {
       this.closeAllStreams();
     }
-    if (this.ws && this.ws.readyState === UndiciWebSocket.OPEN) {
+    if (this.ws && this.ws.readyState === RuntimeWebSocket.OPEN) {
       const payload = Buffer.from(
         JSON.stringify({
           allow_controlled: this.policy.allowControlled,
@@ -122,7 +124,7 @@ export class SelfHostedTunnelClient {
   private connect(): void {
     if (this.stopped) return;
     const wsUrl = toWsTunnelUrl(this.options.relayUrl);
-    const ws = new UndiciWebSocket(wsUrl, {
+    const ws = new RuntimeWebSocket(wsUrl, {
       headers: {
         Authorization: `Bearer ${this.options.connectorToken}`,
         "X-L7-Environment-Id": this.options.environmentId,
@@ -193,7 +195,7 @@ export class SelfHostedTunnelClient {
     this.stopPing();
     // oxlint-disable-next-line effecttsgo/global-timers -- imperative WebSocket keepalive loop outside Effect fibers
     this.pingTimer = setInterval(() => {
-      if (!this.ws || this.ws.readyState !== UndiciWebSocket.OPEN) return;
+      if (!this.ws || this.ws.readyState !== RuntimeWebSocket.OPEN) return;
       const payload = Buffer.from(
         JSON.stringify({
           allow_controlled: this.policy.allowControlled,
@@ -213,7 +215,7 @@ export class SelfHostedTunnelClient {
   }
 
   private sendRaw(buf: Buffer): void {
-    if (!this.ws || this.ws.readyState !== UndiciWebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== RuntimeWebSocket.OPEN) return;
     try {
       this.ws.send(buf);
     } catch {
