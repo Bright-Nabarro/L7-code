@@ -68,5 +68,18 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
   }
   if (result.status !== 0)
     throw new Error(`Server compile cache generation failed: ${result.error || result.stderr}`);
+  if (electronPlatformName === "win32") {
+    // Wait briefly until Windows / Defender releases the newly executed binary before resEdit writes icons.
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      try {
+        const fd = fs.openSync(executable, "r+");
+        fs.closeSync(fd);
+        break;
+      } catch {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+      }
+    }
+  }
   console.log("[server-compile-cache] Prepared server bytecode with packaged Electron");
 };

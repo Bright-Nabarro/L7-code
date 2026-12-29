@@ -22,6 +22,9 @@ Follow the Docker setup in **[L7 Connect](https://github.com/Bright-Nabarro/L7-c
 
 ### 2. Run L7 Code on Your Computer (Host + Local Web)
 
+- **Windows Installer (recommended)**: Download `L7-Code-<version>-x64.exe` from [**Releases**](https://github.com/Bright-Nabarro/L7-code/releases) to install L7 Code side-by-side with automatic GitHub Release updates (`latest.yml` + `.blockmap`), or build it locally with `pnpm run dist:l7:win:x64` (see [docs/L7_WINDOWS_BUILD.md](./docs/L7_WINDOWS_BUILD.md)).
+- **From Source (CLI / Local Web)**:
+
 ```bash
 pnpm install
 pnpm exec vp run --filter @t3tools/web --filter t3 build
@@ -45,6 +48,7 @@ Open `http://127.0.0.1:3777`, go to **Settings → Connections → L7 Connect**,
 
 ## Documentation
 
+- [Windows Installer & Auto-Update Guide](./docs/L7_WINDOWS_BUILD.md)
 - [Android Local APK Build Guide](./docs/L7_ANDROID_BUILD.md)
 - [Upstream Fork Sync Strategy](./docs/L7_FORK_SYNC.md)
 - [Upstream User Docs](./docs/README.md)
