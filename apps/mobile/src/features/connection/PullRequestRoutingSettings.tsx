@@ -73,7 +73,7 @@ export function PullRequestRoutingSettings() {
                     {entry.target.label}
                   </Text>
                   <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                    {connectionCatalogDisplayUrl(entry) ?? "T3 Connect"}
+                    {connectionCatalogDisplayUrl(entry) ?? T3_CONNECT_NAME}
                   </Text>
                 </View>
                 <Text className="text-sm text-foreground-muted">
@@ -117,3 +117,4 @@ export function PullRequestRoutingSettings() {
     </View>
   );
 }
+import { T3_CONNECT_NAME } from "@t3tools/client-runtime/connection";

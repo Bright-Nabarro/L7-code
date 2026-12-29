@@ -126,6 +126,7 @@ export function AccessSettingsSection() {
           description={gt`A change applies to every environment that is connected and allows it.`}
         >
           {ACCESS_SETTINGS.map(({ id }) => {
+            if (!hasCloudPublicConfig() && id !== "preview") return null;
             const { title } = setting(SEARCH_IDS[id]);
             const presence = accessSettingPresence(id, settings);
             if (presence === "hidden") return null;

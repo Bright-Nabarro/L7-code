@@ -653,6 +653,7 @@ const SETTINGS_ROWS = [
     title: msg("Guest links"),
     to: "/settings/labs",
     scope: "environment-defaults",
+    cloudOnly: true,
     searchTerms: [msg("beta share guest invite link teammate watch t3 connect tunnel")],
   },
   {
@@ -920,6 +921,7 @@ const SETTINGS_ROWS = [
     title: msg("T3 Connect join requests"),
     to: "/settings/general",
     desktopOnly: true,
+    cloudOnly: true,
     searchTerms: [msg("Add machine")],
   },
   {

@@ -44,6 +44,7 @@ import { T, useGT, useMessages, part, plural } from "gt-react";
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
+import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { L7ConnectSidebarButton } from "../cloud/L7ConnectPanel";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -562,12 +563,16 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       </SidebarContent>
       <SidebarFooter className="max-md:hidden">
         <L7ConnectSidebarButton />
-        <Suspense fallback={null}>
-          <T3ConnectSidebarSignIn />
-        </Suspense>
-        <Suspense fallback={null}>
-          <T3ConnectSidebarAvatar />
-        </Suspense>
+        {hasCloudPublicConfig() ? (
+          <>
+            <Suspense fallback={null}>
+              <T3ConnectSidebarSignIn />
+            </Suspense>
+            <Suspense fallback={null}>
+              <T3ConnectSidebarAvatar />
+            </Suspense>
+          </>
+        ) : null}
       </SidebarFooter>
     </nav>
   );
