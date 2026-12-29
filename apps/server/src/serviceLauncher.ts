@@ -361,6 +361,7 @@ async function pathExists(target: string): Promise<boolean> {
 
 const MANAGED_SERVICE_ENV_NAMES = new Set([
   "PATH",
+  "L7CODE_HOME",
   "T3CODE_HOME",
   "T3_BOOT_SERVICE_UNIT",
   SERVICE_LAUNCHER_CONTEXT_ENV,
@@ -2351,23 +2352,31 @@ export interface LauncherOptions {
 }
 
 export async function main(options: LauncherOptions = {}): Promise<void> {
-  const baseDir = options.baseDir ?? process.env.T3CODE_HOME;
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+  const windows = process.platform === "win32";
+  const legacyServiceUnitHome =
+    !windows && process.env[SERVICE_UNIT_ENV] !== undefined ? process.env.T3CODE_HOME : undefined;
+  const baseDir = options.baseDir ?? process.env.L7CODE_HOME ?? legacyServiceUnitHome;
   if (baseDir === undefined || baseDir.trim() === "") {
-    throw new Error("T3CODE_HOME is required by the T3 Code service launcher.");
+    throw new Error("L7CODE_HOME is required by the L7 Code service launcher.");
   }
   const output =
     options.logFile === undefined ? undefined : NodeFS.openSync(options.logFile, "a", 0o600);
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-  const windows = process.platform === "win32";
   let logTimer: NodeJS.Timeout | undefined;
   // A failed stderr write (ENOSPC on a redirected log) is emitted asynchronously; without a listener it is fatal.
   process.stderr.on("error", () => undefined);
   try {
     // What the service manager started the launcher with. It locates the unit; service.env
     // changes only what the server gets.
+    const inheritedEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => {
+        const upper = key.toUpperCase();
+        return upper !== "L7CODE_HOME" && upper !== "T3CODE_HOME";
+      }),
+    );
     const managerEnvironment = {
-      ...process.env,
-      T3CODE_HOME: baseDir,
+      ...inheritedEnv,
+      L7CODE_HOME: baseDir,
       ...(options.serviceUnit === undefined ? {} : { [SERVICE_UNIT_ENV]: options.serviceUnit }),
     };
     const environment = await readServiceEnvironment(baseDir, managerEnvironment);

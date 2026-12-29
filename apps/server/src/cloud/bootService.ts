@@ -163,7 +163,7 @@ export function renderBootServiceUnit(plan: BootServicePlan): string {
     "[Service]",
     "Type=simple",
     "WorkingDirectory=%h",
-    `Environment=T3CODE_HOME=${quoteSystemdValue(plan.baseDir)}`,
+    `Environment=L7CODE_HOME=${quoteSystemdValue(plan.baseDir)}`,
     ...(plan.installBinDir === undefined
       ? []
       : [`Environment=T3CODE_INSTALL_BIN_DIR=${quoteSystemdValue(plan.installBinDir)}`]),
@@ -253,7 +253,7 @@ export function renderBootServicePlist(
     program: plan.program,
     environment: {
       PATH: options.environmentPath,
-      T3CODE_HOME: plan.baseDir,
+      L7CODE_HOME: plan.baseDir,
       T3CODE_INSTALL_BIN_DIR: plan.installBinDir,
       [SERVICE_UNIT_ENV]: BOOT_SERVICE_PLIST_FILE,
     },
@@ -1749,7 +1749,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
                       // PowerShell has no inline variable assignment; the launcher takes a flag.
                       recoveryCommand: windows
                         ? `& ${launcher(installedVersion)} __service-launcher --base-dir ${quote(input.baseDir)}`
-                        : `T3CODE_HOME=${quote(input.baseDir)} ${launcher(installedVersion)} __service-launcher`,
+                        : `L7CODE_HOME=${quote(input.baseDir)} ${launcher(installedVersion)} __service-launcher`,
                     }
                   : {},
               );

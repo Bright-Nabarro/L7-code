@@ -8,7 +8,7 @@
 ## Intentional Modification Boundaries
 
 1. **Branding & Storage Isolation** (zero conflict with vanilla T3 Code):
-   - Default home dir `~/.l7`, default port `3777`, Electron userData `l7code-v2`, Web IndexedDB `l7code:connection-runtime`, Mobile package `com.l7.code` / scheme `l7code`.
+   - Default home dir `~/.l7` (overridden by `L7CODE_HOME`, ignoring upstream `T3CODE_HOME`), default port `3777`, Electron userData `l7code-v2` (no `%APPDATA%\t3code` fallback), Web IndexedDB `l7code:connection-runtime`, Mobile package `com.l7.code` / scheme `l7code`.
 2. **Single-Domain Path-Prefix Routing**:
    - `packages/shared/src/advertisedEndpoint.ts`
    - `packages/client-runtime/src/environment/endpoint.ts`

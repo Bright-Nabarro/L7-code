@@ -91,7 +91,7 @@ function layerEnvironment(
         NodeServices.layer,
         NodeCrypto.layer,
         DesktopConfig.layerTest({
-          T3CODE_HOME: baseDir,
+          L7CODE_HOME: baseDir,
           T3CODE_PORT: "9999",
           T3CODE_MODE: "desktop",
           T3CODE_DESKTOP_LAN_HOST: "192.168.1.50",
@@ -445,7 +445,7 @@ describe("DesktopBackendConfiguration", () => {
             "-u",
             "SHELL",
             `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${resolvedPath}`,
-            `T3CODE_HOME=${t3Home}`,
+            `L7CODE_HOME=${t3Home}`,
             `${linuxAppRoot}/t3`,
             "--bootstrap-fd",
             "0",
@@ -458,6 +458,35 @@ describe("DesktopBackendConfiguration", () => {
         }),
     );
   });
+
+  it.effect(
+    "resolveWsl strips mixed-case L7CODE_HOME and T3CODE_HOME from Windows parent env",
+    () =>
+      withPackagedWslHarness(
+        {
+          archiveHash: "c".repeat(64),
+          wsl: () => ({
+            probeRuntime: () => ({ ok: true, resolvedPath: "/usr/bin:/bin", t3Home: null }),
+            prepareRuntime: () => ({ ok: true, linuxAppRoot: "/runtime/test" }),
+          }),
+        },
+        () =>
+          Effect.gen(function* () {
+            const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+            const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" }).pipe(
+              Effect.provideService(HostProcess.Environment, {
+                l7code_home: "D:\\L7-data",
+                T3Code_Home: "D:\\T3-data",
+                OTHER_VAR: "keep",
+              }),
+            );
+            const envKeys = Object.keys(config.env ?? {}).map((key) => key.toUpperCase());
+            assert.notInclude(envKeys, "L7CODE_HOME");
+            assert.notInclude(envKeys, "T3CODE_HOME");
+            assert.equal(config.env?.OTHER_VAR, "keep");
+          }),
+      ),
+  );
 
   it.effect("resolveWsl changes the cache id when the packaged archive changes", () => {
     const firstHash = "a".repeat(64);

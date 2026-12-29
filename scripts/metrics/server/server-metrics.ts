@@ -807,6 +807,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
   );
   const dropped = new Set([
     "ANTHROPIC_AUTH_TOKEN",
+    "L7CODE_HOME",
     "T3CODE_HOME",
     "CLAUDE_CONFIG_DIR",
     ...(environment.noAgentScope ? ["XDG_RUNTIME_DIR"] : []),
@@ -814,7 +815,8 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
   const env: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(hostEnvironment).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined && !dropped.has(entry[0]),
+        (entry): entry is [string, string] =>
+          entry[1] !== undefined && !dropped.has(entry[0].toUpperCase()),
       ),
     ),
     HOME: environment.home,

@@ -248,11 +248,18 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
   }
   yield* forge.setupProject(project);
 
-  const dropped = new Set(["T3CODE_HOME", "XDG_CONFIG_HOME", "VITE_HTTP_URL", "VITE_WS_URL"]);
+  const dropped = new Set([
+    "L7CODE_HOME",
+    "T3CODE_HOME",
+    "XDG_CONFIG_HOME",
+    "VITE_HTTP_URL",
+    "VITE_WS_URL",
+  ]);
   const env: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(hostEnvironment).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined && !dropped.has(entry[0]),
+        (entry): entry is [string, string] =>
+          entry[1] !== undefined && !dropped.has(entry[0].toUpperCase()),
       ),
     ),
     HOME: home,

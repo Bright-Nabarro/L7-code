@@ -136,6 +136,7 @@ it.live.each([
         const ambient = {
           CODEX_HOME: "/user/.codex",
           ACCESS_TOKEN: "ambient-bearer",
+          L7CODE_HOME: path.join(sharedHome, "wrong-l7-server-home"),
           T3CODE_HOME: path.join(sharedHome, "wrong-server-home"),
           OPENAI_API_KEY: "dummy-global-key",
           OPENAI_BASE_URL: "https://user-proxy.test",
@@ -259,6 +260,7 @@ it.live.each([
             const refused = yield* runHelper;
             assert.equal(refused.code, 1);
             assert.equal(refused.stdout, "");
+            assert.isFalse(yield* fs.exists(ambient.L7CODE_HOME));
             assert.isFalse(yield* fs.exists(ambient.T3CODE_HOME));
           }
           assert.include(args, "features.api_key_model_discovery=true");

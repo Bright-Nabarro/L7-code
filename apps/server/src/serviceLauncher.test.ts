@@ -39,6 +39,7 @@ import {
   SERVICE_ENV_FILE,
   SERVICE_LAUNCHER_PROTOCOL,
   SERVICE_STOP_MARKER_FILE,
+  serviceUnitBaseDirOf,
 } from "./cloud/serviceProtocol.ts";
 
 const writeSparseFile = (filePath: string, size: number) =>
@@ -84,7 +85,7 @@ const writeFakeRuntime = (
   });
 
 const runLauncher = async (root: string) => {
-  vi.stubEnv("T3CODE_HOME", root);
+  vi.stubEnv("L7CODE_HOME", root);
   try {
     await main();
   } finally {
@@ -336,7 +337,7 @@ setInterval(() => {}, 1_000);
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-env-" });
         const inherited = Object.freeze({
           PATH: "inherited-path",
-          T3CODE_HOME: root,
+          L7CODE_HOME: root,
           T3_BOOT_SERVICE_UNIT: "managed-unit",
           T3_SERVICE_LAUNCHER_CONTEXT: "managed-context",
           T3CODE_PORT: "ambient",
@@ -355,6 +356,8 @@ setInterval(() => {}, 1_000);
             "EMPTY=",
             "PATH=/bad",
             "Path=/bad",
+            "L7CODE_HOME=/bad",
+            "l7code_home=/bad",
             "T3CODE_HOME=/bad",
             "t3code_home=/bad",
             "T3_BOOT_SERVICE_UNIT=bad",
@@ -1151,7 +1154,7 @@ setInterval(() => {}, 1_000);
       const observationsPath = path.join(root, "environment-observations.jsonl");
       const envPath = path.join(root, SERVICE_ENV_FILE);
       yield* fs.writeFileString(envPath, "T3CODE_TEST_SERVICE_TOKEN=initial\n");
-      vi.stubEnv("T3CODE_HOME", root);
+      vi.stubEnv("L7CODE_HOME", root);
       vi.stubEnv("T3CODE_TEST_SERVICE_TOKEN", "inherited");
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
@@ -2303,6 +2306,28 @@ process.send("ready");
       assert.isUndefined(
         yield* Effect.promise(() => countExtents(databasePath, path.join(root, "no-filefrag"))),
       );
+    }),
+  );
+
+  it.effect("reads L7CODE_HOME first and falls back to legacy T3CODE_HOME in service units", () =>
+    Effect.sync(() => {
+      const modernUnit = "[Service]\nEnvironment=L7CODE_HOME=/home/lin/.l7\n";
+      const legacyUnit = "[Service]\nEnvironment=T3CODE_HOME=/home/lin/.l7\n";
+      const bothUnit =
+        "[Service]\nEnvironment=T3CODE_HOME=/home/lin/.t3\nEnvironment=L7CODE_HOME=/home/lin/.l7\n";
+      assert.equal(serviceUnitBaseDirOf(modernUnit), "/home/lin/.l7");
+      assert.equal(serviceUnitBaseDirOf(legacyUnit), "/home/lin/.l7");
+      assert.equal(serviceUnitBaseDirOf(bothUnit), "/home/lin/.l7");
+    }),
+  );
+
+  it.effect("does not fall back to ambient T3CODE_HOME without a service unit context", () =>
+    Effect.gen(function* () {
+      vi.stubEnv("L7CODE_HOME", undefined);
+      vi.stubEnv("T3CODE_HOME", "/tmp/upstream-t3-home");
+      vi.stubEnv("T3_BOOT_SERVICE_UNIT", undefined);
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+      yield* Effect.promise(() => expect(main()).rejects.toThrow("L7CODE_HOME is required"));
     }),
   );
 });
