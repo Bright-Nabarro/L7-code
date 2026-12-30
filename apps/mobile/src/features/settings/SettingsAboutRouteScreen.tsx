@@ -1,18 +1,25 @@
 import { useAtomValue } from "@effect/atom-react";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import { useDeadlinePassed } from "../../lib/clock";
-import { openStorePage, storeUpdateAtom } from "../app-store/storeUpdate";
+import {
+  androidReleaseUpdateAtom,
+  checkForAndroidReleaseUpdate,
+  openStorePage,
+  startAndroidReleaseUpdate,
+  storeUpdateAtom,
+} from "../app-store/storeUpdate";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
@@ -44,6 +51,7 @@ export function SettingsAboutRouteScreen() {
 
 function AppSettingsSection() {
   const gt = useGT();
+  const m = useMessages();
   const [checkState, setCheckState] = useState<{
     readonly state: AppUpdateCheckState;
     // "Up to date" is a confirmation that fades back to idle.
@@ -53,10 +61,15 @@ function AppSettingsSection() {
   const updateState =
     checkState.state === "current" && confirmationExpired ? "idle" : checkState.state;
   const storeUpdate = useAtomValue(storeUpdateAtom);
+  const androidUpdate = useAtomValue(androidReleaseUpdateAtom);
+  const isAndroid = Platform.OS === "android";
+  const androidUpToDateExpired = useDeadlinePassed(
+    androidUpdate.phase === "up-to-date" ? androidUpdate.checkedAt + 3_000 : null,
+  );
   const updateInFlight = useRef(false);
   const hiddenUpdateTapCount = useRef(0);
 
-  const version = Constants.expoConfig?.version ?? "0.0.0";
+  const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? "0.0.0";
   // Match app.config.ts's production fallback to avoid mislabeling builds as development.
   const variant = (Constants.expoConfig?.extra?.appVariant as string | undefined) ?? "production";
   const variantLabel = variant === "production" ? "" : capitalize(variant);
@@ -96,6 +109,108 @@ function AppSettingsSection() {
     }
   }
 
+  const handleAndroidUpdateAction = () => {
+    if (
+      androidUpdate.phase === "available" ||
+      androidUpdate.phase === "ready" ||
+      androidUpdate.phase === "permission-required" ||
+      (androidUpdate.phase === "error" && androidUpdate.release !== null)
+    ) {
+      void startAndroidReleaseUpdate({
+        permissionTitle: gt`Allow app installs`,
+        permissionMessage: gt`Enable “Install unknown apps” for L7 Code in Android Settings, then return to complete the update.`,
+        openSettingsLabel: gt`Open Settings`,
+        errorTitle: gt`Update failed`,
+        openBrowserLabel: gt`Download in browser`,
+        cancelLabel: gt`Cancel`,
+      });
+      return;
+    }
+    void checkForAndroidReleaseUpdate({ manual: true });
+  };
+
+  const androidUpdateRow = (() => {
+    if (!isAndroid) return null;
+    switch (androidUpdate.phase) {
+      case "checking":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Checking for updates…`}
+            loading
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      case "downloading": {
+        const percent =
+          androidUpdate.progress !== null ? Math.round(androidUpdate.progress * 100) : null;
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Downloading v${{ version: androidUpdate.release.version }}…`}
+            detail={percent !== null ? `${percent}%` : undefined}
+            loading
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      }
+      case "available":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Update to v${{ version: androidUpdate.release.version }}`}
+            description={gt`Download and install the latest L7 Code APK`}
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      case "permission-required":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Allow app installs`}
+            description={gt`Enable installing updates from L7 Code, then tap to install v${{ version: androidUpdate.release.version }}`}
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      case "ready":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Install v${{ version: androidUpdate.release.version }}`}
+            description={gt`Update downloaded and verified. Tap to install.`}
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      case "error":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={
+              androidUpdate.release
+                ? gt`Retry update to v${{ version: androidUpdate.release.version }}`
+                : gt`Check for updates`
+            }
+            problem={m(androidUpdate.message)}
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+      case "up-to-date":
+      case "idle":
+        return (
+          <ListActionRow
+            icon="arrow.down.circle"
+            label={gt`Check for updates`}
+            detail={
+              androidUpdate.phase === "up-to-date" && !androidUpToDateExpired
+                ? gt`Up to date`
+                : undefined
+            }
+            onPress={handleAndroidUpdateAction}
+          />
+        );
+    }
+  })();
+
   const statusLabel =
     updateState === "checking"
       ? gt`Checking…`
@@ -132,7 +247,9 @@ function AppSettingsSection() {
 
   return (
     <SettingsSection title={gt({ context: "settings section about this mobile app" })`App`}>
-      {storeUpdate === null ? null : (
+      {isAndroid ? (
+        androidUpdateRow
+      ) : storeUpdate === null ? null : (
         <SettingsRow
           icon="arrow.down.circle"
           label={gt`Update available`}

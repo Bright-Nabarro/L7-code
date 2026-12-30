@@ -1,3 +1,7 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Expo build config reads workspace package metadata before an Effect runtime exists.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
@@ -11,6 +15,48 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+
+function readL7ReleaseVersion(): string {
+  try {
+    const desktopPkgPath = NodePath.resolve(
+      NodeURL.fileURLToPath(import.meta.url),
+      "../../desktop/package.json",
+    );
+    const parsed = JSON.parse(NodeFS.readFileSync(desktopPkgPath, "utf8")) as {
+      readonly version?: unknown;
+    };
+    if (typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+      return parsed.version.trim();
+    }
+  } catch {
+    // Fall back when evaluated outside the monorepo layout.
+  }
+  return "0.1.0";
+}
+
+function resolveAndroidVersionCode(version: string, override: string | undefined): number {
+  if (override) {
+    const trimmed = override.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10);
+      if (Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2_147_483_647) return parsed;
+    }
+  }
+  const stripped = version.trim().replace(/^v/i, "").split("-", 1)[0]?.split("+", 1)[0] ?? "";
+  const rawParts = stripped.split(".");
+  if (rawParts.length > 0 && rawParts.every((part) => /^\d+$/.test(part))) {
+    const parts = rawParts.map((part) => Number.parseInt(part, 10));
+    const [major = 0, minor = 0, patch = 0] = parts;
+    return Math.max(100, major * 1_000_000 + minor * 1_000 + patch);
+  }
+  return 100;
+}
+
+const mobileVersion = repoEnv.T3CODE_MOBILE_VERSION?.trim() || readL7ReleaseVersion();
+const androidVersionCode = resolveAndroidVersionCode(
+  mobileVersion,
+  repoEnv.T3CODE_MOBILE_ANDROID_VERSION_CODE,
+);
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -241,7 +287,7 @@ const config: ExpoConfig = {
   slug: "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.3",
+  version: mobileVersion,
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -250,7 +296,7 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED === "1",
     url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
@@ -304,6 +350,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    versionCode: androidVersionCode,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

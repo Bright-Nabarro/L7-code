@@ -1,6 +1,7 @@
 import {
   createHourlyCheck,
   fetchAppStoreUpdate,
+  fetchGitHubAndroidReleaseUpdate,
   storePageUrl,
 } from "@t3tools/client-runtime/app-store";
 import * as Atom from "effect/reactivity/Atom";
@@ -20,11 +21,13 @@ export const storeUpdateAtom = Atom.make<string | null>(null).pipe(
 );
 
 async function readStoreUpdate(): Promise<string | null> {
-  if (Platform.OS === "android") {
-    const versionCode = await t3Platform().readPlayStoreUpdate();
-    return versionCode === undefined ? null : String(versionCode);
-  }
   const build = t3Platform().getAppBuild();
+  if (Platform.OS === "android") {
+    const release = await fetchGitHubAndroidReleaseUpdate({
+      currentVersion: build.version,
+    });
+    return release?.version ?? null;
+  }
   return fetchAppStoreUpdate({
     bundleId: build.bundleId,
     appVersion: build.version,
