@@ -240,13 +240,14 @@ describe("DesktopSettings", () => {
     ),
   );
 
-  it.effect("migrates legacy implicit update channels to the runtime default", () =>
+  it.effect("migrates saved nightly update channels back to latest on load", () =>
     withSettings(
       Effect.gen(function* () {
         const settings = yield* DesktopAppSettings.DesktopAppSettings;
         yield* writeSettingsPatch({
           serverExposureMode: "local-only",
-          updateChannel: "latest",
+          updateChannel: "nightly",
+          updateChannelConfiguredByUser: true,
         });
 
         assert.deepEqual(yield* settings.load, {
@@ -258,7 +259,36 @@ describe("DesktopSettings", () => {
           serverExposureMode: "local-only",
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
+          updateChannel: "latest",
+          updateChannelConfiguredByUser: false,
+          wslBackendEnabled: false,
+          wslOnly: false,
+          wslDistro: null,
+        } satisfies DesktopAppSettings.DesktopSettings);
+      }),
+      { appVersion: "0.1.22" },
+    ),
+  );
+
+  it.effect("migrates legacy implicit nightly update channels to latest", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* writeSettingsPatch({
+          serverExposureMode: "local-only",
           updateChannel: "nightly",
+        });
+
+        assert.deepEqual(yield* settings.load, {
+          customFrontend: null,
+          linuxPasswordStore: "auto",
+          localEnvironmentEnabled: true,
+          mainWindowBounds: null,
+          mainWindowMaximized: false,
+          serverExposureMode: "local-only",
+          tailscaleServeEnabled: false,
+          tailscaleServePort: 443,
+          updateChannel: "latest",
           updateChannelConfiguredByUser: false,
           wslBackendEnabled: false,
           wslOnly: false,
@@ -266,55 +296,6 @@ describe("DesktopSettings", () => {
         } satisfies DesktopAppSettings.DesktopSettings);
       }),
       { appVersion: "0.0.17-nightly.20260415.1" },
-    ),
-  );
-
-  it.effect("preserves explicit stable update channel on nightly builds", () =>
-    withSettings(
-      Effect.gen(function* () {
-        const settings = yield* DesktopAppSettings.DesktopAppSettings;
-        yield* writeSettingsPatch({
-          serverExposureMode: "local-only",
-          updateChannel: "latest",
-          updateChannelConfiguredByUser: true,
-        });
-
-        assert.deepEqual(yield* settings.load, {
-          customFrontend: null,
-          linuxPasswordStore: "auto",
-          localEnvironmentEnabled: true,
-          mainWindowBounds: null,
-          mainWindowMaximized: false,
-          serverExposureMode: "local-only",
-          tailscaleServeEnabled: false,
-          tailscaleServePort: 443,
-          updateChannel: "latest",
-          updateChannelConfiguredByUser: true,
-          wslBackendEnabled: false,
-          wslOnly: false,
-          wslDistro: null,
-        } satisfies DesktopAppSettings.DesktopSettings);
-      }),
-      { appVersion: "0.0.17-nightly.20260415.1" },
-    ),
-  );
-
-  it.effect("saves a chosen Nightly track on a nightly build so a stable build keeps it", () =>
-    withSettings(
-      Effect.gen(function* () {
-        const environment = yield* DesktopEnvironment.DesktopEnvironment;
-        const fileSystem = yield* FileSystem.FileSystem;
-        const settings = yield* DesktopAppSettings.DesktopAppSettings;
-        yield* settings.setUpdateChannel("latest");
-        yield* settings.setUpdateChannel("nightly");
-
-        const persisted = yield* decodeDesktopSettingsPatch(
-          yield* fileSystem.readFileString(environment.desktopSettingsPath),
-        );
-        assert.equal(persisted.updateChannel, "nightly");
-        assert.isTrue(persisted.updateChannelConfiguredByUser);
-      }),
-      { appVersion: "0.1.16-nightly.20261211.6081" },
     ),
   );
 

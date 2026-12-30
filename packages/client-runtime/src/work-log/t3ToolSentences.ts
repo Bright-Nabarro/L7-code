@@ -598,103 +598,103 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Create\nCreating\nCreated\nT3 threads",
+    "Create\nCreating\nCreated\nL7 threads",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Creating T3 threads",
-            completed: "Created T3 threads",
-            failed: "Failed to create T3 threads",
-            declined: "Declined to create T3 threads",
-            stopped: "Stopped creating T3 threads",
-            other: "Creating T3 threads",
+            inProgress: "Creating L7 threads",
+            completed: "Created L7 threads",
+            failed: "Failed to create L7 threads",
+            declined: "Declined to create L7 threads",
+            stopped: "Stopped creating L7 threads",
+            other: "Creating L7 threads",
           },
         )}`,
     },
   ],
   [
-    "Start\nStarting\nStarted\na T3 thread",
+    "Start\nStarting\nStarted\nan L7 thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Starting a T3 thread",
-            completed: "Started a T3 thread",
-            failed: "Failed to start a T3 thread",
-            declined: "Declined to start a T3 thread",
-            stopped: "Stopped starting a T3 thread",
-            other: "Starting a T3 thread",
+            inProgress: "Starting an L7 thread",
+            completed: "Started an L7 thread",
+            failed: "Failed to start an L7 thread",
+            declined: "Declined to start an L7 thread",
+            stopped: "Stopped starting an L7 thread",
+            other: "Starting an L7 thread",
           },
         )}`,
     },
   ],
   [
-    "List\nListing\nListed\nT3 threads",
+    "List\nListing\nListed\nL7 threads",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Listing T3 threads",
-            completed: "Listed T3 threads",
-            failed: "Failed to list T3 threads",
-            declined: "Declined to list T3 threads",
-            stopped: "Stopped listing T3 threads",
-            other: "Listing T3 threads",
+            inProgress: "Listing L7 threads",
+            completed: "Listed L7 threads",
+            failed: "Failed to list L7 threads",
+            declined: "Declined to list L7 threads",
+            stopped: "Stopped listing L7 threads",
+            other: "Listing L7 threads",
           },
         )}`,
     },
   ],
   [
-    "Read\nReading\nRead\na T3 thread",
+    "Read\nReading\nRead\nan L7 thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Reading a T3 thread",
-            completed: "Read a T3 thread",
-            failed: "Failed to read a T3 thread",
-            declined: "Declined to read a T3 thread",
-            stopped: "Stopped reading a T3 thread",
-            other: "Reading a T3 thread",
+            inProgress: "Reading an L7 thread",
+            completed: "Read an L7 thread",
+            failed: "Failed to read an L7 thread",
+            declined: "Declined to read an L7 thread",
+            stopped: "Stopped reading an L7 thread",
+            other: "Reading an L7 thread",
           },
         )}`,
     },
   ],
   [
-    "Send\nSending\nSent\nto a T3 thread",
+    "Send\nSending\nSent\nto an L7 thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Sending to a T3 thread",
-            completed: "Sent to a T3 thread",
-            failed: "Failed to send to a T3 thread",
-            declined: "Declined to send to a T3 thread",
-            stopped: "Stopped sending to a T3 thread",
-            other: "Sending to a T3 thread",
+            inProgress: "Sending to an L7 thread",
+            completed: "Sent to an L7 thread",
+            failed: "Failed to send to an L7 thread",
+            declined: "Declined to send to an L7 thread",
+            stopped: "Stopped sending to an L7 thread",
+            other: "Sending to an L7 thread",
           },
         )}`,
     },
   ],
   [
-    "Wait\nWaiting\nWaited\nfor a T3 thread",
+    "Wait\nWaiting\nWaited\nfor an L7 thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Waiting for a T3 thread",
-            completed: "Waited for a T3 thread",
-            failed: "Failed to wait for a T3 thread",
-            declined: "Declined to wait for a T3 thread",
-            stopped: "Stopped waiting for a T3 thread",
-            other: "Waiting for a T3 thread",
+            inProgress: "Waiting for an L7 thread",
+            completed: "Waited for an L7 thread",
+            failed: "Failed to wait for an L7 thread",
+            declined: "Declined to wait for an L7 thread",
+            stopped: "Stopped waiting for an L7 thread",
+            other: "Waiting for an L7 thread",
           },
         )}`,
     },
@@ -734,18 +734,18 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Interrupt\nInterrupting\nRequested an interrupt of\na T3 thread",
+    "Interrupt\nInterrupting\nRequested an interrupt of\nan L7 thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Interrupting a T3 thread",
-            completed: "Requested an interrupt of a T3 thread",
-            failed: "Failed to interrupt a T3 thread",
-            declined: "Declined to interrupt a T3 thread",
-            stopped: "Stopped interrupting a T3 thread",
-            other: "Interrupting a T3 thread",
+            inProgress: "Interrupting an L7 thread",
+            completed: "Requested an interrupt of an L7 thread",
+            failed: "Failed to interrupt an L7 thread",
+            declined: "Declined to interrupt an L7 thread",
+            stopped: "Stopped interrupting an L7 thread",
+            other: "Interrupting an L7 thread",
           },
         )}`,
     },
@@ -1533,18 +1533,18 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Update\nUpdating\nUpdated\nT3 thread metadata",
+    "Update\nUpdating\nUpdated\nL7 thread metadata",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Updating T3 thread metadata",
-            completed: "Updated T3 thread metadata",
-            failed: "Failed to update T3 thread metadata",
-            declined: "Declined to update T3 thread metadata",
-            stopped: "Stopped updating T3 thread metadata",
-            other: "Updating T3 thread metadata",
+            inProgress: "Updating L7 thread metadata",
+            completed: "Updated L7 thread metadata",
+            failed: "Failed to update L7 thread metadata",
+            declined: "Declined to update L7 thread metadata",
+            stopped: "Stopped updating L7 thread metadata",
+            other: "Updating L7 thread metadata",
           },
         )}`,
     },
@@ -1992,35 +1992,35 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Write\nWriting\nWrote\nT3 feedback",
+    "Write\nWriting\nWrote\nL7 feedback",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Writing T3 feedback",
-            completed: "Wrote T3 feedback",
-            failed: "Failed to write T3 feedback",
-            declined: "Declined to write T3 feedback",
-            stopped: "Stopped writing T3 feedback",
-            other: "Writing T3 feedback",
+            inProgress: "Writing L7 feedback",
+            completed: "Wrote L7 feedback",
+            failed: "Failed to write L7 feedback",
+            declined: "Declined to write L7 feedback",
+            stopped: "Stopped writing L7 feedback",
+            other: "Writing L7 feedback",
           },
         )}`,
     },
   ],
   [
-    "Search\nSearching\nSearched\nT3 tools",
+    "Search\nSearching\nSearched\nL7 tools",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Searching T3 tools",
-            completed: "Searched T3 tools",
-            failed: "Failed to search T3 tools",
-            declined: "Declined to search T3 tools",
-            stopped: "Stopped searching T3 tools",
-            other: "Searching T3 tools",
+            inProgress: "Searching L7 tools",
+            completed: "Searched L7 tools",
+            failed: "Failed to search L7 tools",
+            declined: "Declined to search L7 tools",
+            stopped: "Stopped searching L7 tools",
+            other: "Searching L7 tools",
           },
         )}`,
     },

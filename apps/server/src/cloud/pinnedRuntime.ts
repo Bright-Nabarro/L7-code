@@ -821,6 +821,29 @@ export const recordPinnedRuntimeLauncher = Effect.fn("cloud.pinned_runtime.recor
   },
 );
 
+/** Whether `baseDir` resolves to upstream T3 Code's default `~/.t3` home directory. */
+export const isSharedUpstreamT3Home = Effect.fn("cloud.pinned_runtime.is_shared_upstream_t3_home")(
+  function* (baseDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const platform = yield* HostProcess.Platform;
+    const home = yield* HostProcess.HomeDirectory;
+    const realBaseDir = yield* fs.realPath(baseDir).pipe(Effect.orElseSucceed(() => baseDir));
+    const upstreamT3Home = path.join(home, ".t3");
+    const realUpstreamT3Home = yield* fs
+      .realPath(upstreamT3Home)
+      .pipe(Effect.orElseSucceed(() => upstreamT3Home));
+    const normalize = (value: string) =>
+      platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
+    return normalize(realBaseDir) === normalize(realUpstreamT3Home);
+  },
+);
+
+export const isLegacyT3LauncherName = (path: Path.Path, launcher: string) => {
+  const base = path.basename(launcher).toLowerCase();
+  return base === "t3" || base === "t3.cmd";
+};
+
 /** Whether `candidate` is a version's own executable, `<versionsDir>/<version>/t3[.exe]`. */
 export function isVersionExecutable(
   path: Path.Path,
@@ -912,17 +935,16 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
       .pipe(Effect.orElseSucceed(() => ""));
     const cwd = yield* HostProcess.WorkingDirectory;
     const searchPath = environment["PATH"] ?? "";
+    const installBinDir =
+      environment["T3CODE_INSTALL_BIN_DIR"] ||
+      path.join(yield* HostProcess.HomeDirectory, ".local", "bin");
     const candidates = [
       // PATH first, resolved like the shell does: it decides which t3 the user runs. An empty
       // entry of a nonempty PATH is the working directory; an empty PATH searches nothing.
-      ...(searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>
-        path.resolve(cwd, directory || ".", "t3"),
+      ...(searchPath.length === 0 ? [] : searchPath.split(":")).flatMap((directory) =>
+        (["l7", "t3"] as const).map((name) => path.resolve(cwd, directory || ".", name)),
       ),
-      path.join(
-        environment["T3CODE_INSTALL_BIN_DIR"] ||
-          path.join(yield* HostProcess.HomeDirectory, ".local", "bin"),
-        "t3",
-      ),
+      ...(["l7", "t3"] as const).map((name) => path.join(installBinDir, name)),
       ...recorded.split(/\r?\n/),
     ].filter((candidate) => path.isAbsolute(candidate));
     for (const candidate of candidates) {
@@ -975,7 +997,8 @@ const shellLauncherTargets = Effect.fn("cloud.pinned_runtime.shell_launcher_targ
   const platform = yield* HostProcess.Platform;
   const environment = yield* HostProcess.Environment;
   const home = yield* HostProcess.HomeDirectory;
-  const launcherName = platform === "win32" ? "t3.cmd" : "t3";
+  const launcherNames =
+    platform === "win32" ? (["l7.cmd", "t3.cmd"] as const) : (["l7", "t3"] as const);
   const launchersFile = path.join(baseDir, PINNED_RUNTIME_DIR, PINNED_RUNTIME_LAUNCHERS_FILE);
   const recorded = (yield* fs.readFileString(launchersFile).pipe(Effect.orElseSucceed(() => "")))
     .split(/\r?\n/)
@@ -985,7 +1008,7 @@ const shellLauncherTargets = Effect.fn("cloud.pinned_runtime.shell_launcher_targ
     ...(environment["PATH"] ?? environment["Path"] ?? "").split(platform === "win32" ? ";" : ":"),
   ]
     .filter((directory) => path.isAbsolute(directory))
-    .map((directory) => path.join(directory, launcherName));
+    .flatMap((directory) => launcherNames.map((name) => path.join(directory, name)));
   const versionsDir = pinnedRuntimeVersionsDir(path, baseDir);
   const realVersionsDir = yield* fs
     .realPath(versionsDir)

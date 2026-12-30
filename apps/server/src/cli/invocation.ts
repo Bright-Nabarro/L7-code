@@ -13,6 +13,7 @@ import {
   findPosixLauncher,
   readPosixLauncherTarget,
   resolveLauncherPath,
+  windowsShimTarget,
 } from "../cloud/pinnedRuntime.ts";
 
 const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
@@ -161,22 +162,50 @@ function suggestedPackageSpec(version: string): string {
   return channel === undefined ? "t3" : `t3@${channel}`;
 }
 
+const isL7CommandPath = (value: string | undefined, path: Path.Path) => {
+  if (!value) return false;
+  const base = path.basename(value).toLowerCase();
+  return base === "l7" || base === "l7.cmd" || base === "l7.exe";
+};
+
+const isT3CommandPath = (value: string | undefined, path: Path.Path) => {
+  if (!value) return false;
+  const base = path.basename(value).toLowerCase();
+  return base === "t3" || base === "t3.cmd" || base === "t3.exe";
+};
+
 function formatCliCommand(input: {
   readonly subcommand: string;
   readonly entryPath: string;
   readonly version: string;
+  readonly commandName?: "l7" | "t3";
 }): string {
   const runner = detectCliRunner(input.entryPath);
   if (runner === null) {
-    return `t3 ${input.subcommand}`;
+    return `${input.commandName ?? "l7"} ${input.subcommand}`;
   }
   return `${runner} ${suggestedPackageSpec(input.version)} ${input.subcommand}`;
 }
 
-export const resolveCliCommand = (subcommand: string) =>
-  Effect.map(resolveEntryPath, (entryPath) =>
-    formatCliCommand({ subcommand, entryPath, version: packageJson.version }),
-  );
+export const resolveCliCommand = Effect.fn("invocation.resolveCliCommand")(function* (
+  subcommand: string,
+) {
+  const path = yield* Path.Path;
+  const entryPath = yield* resolveEntryPath;
+  const shim = (yield* HostProcess.Environment).T3CODE_CLI_PATH?.trim();
+  const invokedAs = (yield* HostProcess.InvokedAs).trim();
+  const executablePath = yield* HostProcess.ExecutablePath;
+  const isExecutable = yield* HostProcess.IsExecutable;
+  const commandName: "l7" | "t3" =
+    isL7CommandPath(shim, path) ||
+    isL7CommandPath(invokedAs, path) ||
+    (isExecutable && isL7CommandPath(executablePath, path))
+      ? "l7"
+      : isT3CommandPath(shim, path) || isT3CommandPath(invokedAs, path)
+        ? "t3"
+        : "l7";
+  return formatCliCommand({ subcommand, entryPath, version: packageJson.version, commandName });
+});
 
 const shellWord = (value: string) =>
   /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'"'"'`)}'`;
@@ -204,7 +233,7 @@ const resolveInstallLauncher = Effect.gen(function* () {
 });
 
 /**
- * Uses this install's `t3` on PATH, the originating runner, or its absolute launcher path.
+ * Uses this install's `l7`/`t3` on PATH, the originating runner, or its absolute launcher path.
  * Arguments are quoted for POSIX shells or PowerShell on Windows.
  */
 export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand")(function* (
@@ -214,52 +243,89 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
 ) {
   const platform = yield* HostProcess.Platform;
   const withArgs = (prefix: string) =>
-    // An empty subcommand names the root `t3` command.
+    // An empty subcommand names the root command.
     [prefix.trimEnd(), ...args.map((arg) => hostShellWord(platform, arg))].join(" ");
-  const command = yield* resolveCliCommand(subcommand);
-  if (command !== `t3 ${subcommand}`) return { command: withArgs(command), launcher: false };
-  const onPath = yield* resolveCommandPath("t3");
-  if (onPath !== null) {
-    const path = yield* Path.Path;
-    const shim = (yield* HostProcess.Environment).T3CODE_CLI_PATH?.trim();
-    const fs = yield* FileSystem.FileSystem;
-    const real = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
-    // Windows `t3.cmd` shims are text files that never realpath to the executable they run.
-    const own = shim
-      ? yield* real(shim)
-      : platform !== "win32" && (yield* HostProcess.IsExecutable)
-        ? yield* resolveEntryPath.pipe(
-            Effect.flatMap((entry) =>
-              real(entry).pipe(Effect.map((resolved) => resolved ?? entry)),
-            ),
-          )
-        : null;
+  const entryPath = yield* resolveEntryPath;
+  const runner = detectCliRunner(entryPath);
+  if (runner !== null) {
+    return {
+      command: withArgs(`${runner} ${suggestedPackageSpec(packageJson.version)} ${subcommand}`),
+      launcher: false,
+    };
+  }
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const shim = (yield* HostProcess.Environment).T3CODE_CLI_PATH?.trim();
+  const invokedAs = (yield* HostProcess.InvokedAs).trim();
+  const executablePath = yield* HostProcess.ExecutablePath;
+  const isExecutable = yield* HostProcess.IsExecutable;
+  const invokedAsL7 =
+    isL7CommandPath(shim, path) ||
+    isL7CommandPath(invokedAs, path) ||
+    (isExecutable && isL7CommandPath(executablePath, path));
+  const candidateNames: ReadonlyArray<"l7" | "t3"> = shim
+    ? [isL7CommandPath(shim, path) ? "l7" : "t3"]
+    : invokedAsL7
+      ? ["l7"]
+      : isExecutable
+        ? ["l7", "t3"]
+        : ["t3"];
+  const real = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
+  const samePath = (left: string, right: string) =>
+    platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  const own = shim
+    ? yield* real(shim)
+    : isExecutable
+      ? yield* resolveEntryPath.pipe(
+          Effect.flatMap((entry) => real(entry).pipe(Effect.map((resolved) => resolved ?? entry))),
+        )
+      : null;
+  for (const commandName of candidateNames) {
+    const onPath = yield* resolveCommandPath(commandName);
+    if (onPath === null) continue;
     const realOnPath = own === null ? null : yield* real(onPath);
-    const launcherTarget =
-      own === null || realOnPath === null || realOnPath === own || platform === "win32"
-        ? undefined
-        : yield* readPosixLauncherTarget(realOnPath);
-    const matchesLauncher =
-      launcherTarget !== undefined &&
-      path.isAbsolute(launcherTarget) &&
-      (yield* real(launcherTarget)) === own;
-    if (own === null || realOnPath === own || matchesLauncher) {
+    let matchesLauncher = false;
+    if (own !== null && realOnPath !== null && !samePath(realOnPath, own)) {
+      if (platform === "win32") {
+        if (realOnPath.toLowerCase().endsWith(".cmd")) {
+          const shimTarget = yield* fs.readFileString(realOnPath).pipe(
+            Effect.map(windowsShimTarget),
+            Effect.orElseSucceed(() => undefined),
+          );
+          if (shimTarget !== undefined && path.isAbsolute(shimTarget)) {
+            const realTarget = (yield* real(shimTarget)) ?? shimTarget;
+            matchesLauncher = samePath(realTarget, own);
+          }
+        }
+      } else {
+        const launcherTarget = yield* readPosixLauncherTarget(realOnPath);
+        if (launcherTarget !== undefined && path.isAbsolute(launcherTarget)) {
+          const realTarget = yield* real(launcherTarget);
+          matchesLauncher = realTarget !== null && samePath(realTarget, own);
+        }
+      }
+    }
+    if (own === null || (realOnPath !== null && samePath(realOnPath, own)) || matchesLauncher) {
       const searchPath = (yield* HostProcess.Environment).PATH ?? "";
-      // With an empty or relative PATH entry, plain `t3` depends on the directory it runs from.
+      // With an empty or relative PATH entry, a bare command depends on the directory it runs from.
       const cwdDependent =
         platform !== "win32" &&
         searchPath.length > 0 &&
         searchPath.split(":").some((entry) => !path.isAbsolute(entry));
       const outsideSystemPath =
         systemPathOnly && !ROOT_PATH_DIRECTORIES.includes(path.dirname(onPath));
+      const resolvedCommand = `${commandName} ${subcommand}`;
       if (!cwdDependent && !outsideSystemPath)
-        return { command: withArgs(command), launcher: false };
+        return { command: withArgs(resolvedCommand), launcher: false };
       const quoted = hostShellWord(platform, path.resolve(onPath));
       return { command: withArgs(`${quoted} ${subcommand}`), launcher: false };
     }
   }
   const launcher = yield* resolveInstallLauncher;
-  if (Option.isNone(launcher)) return { command: withArgs(command), launcher: false };
+  if (Option.isNone(launcher)) {
+    const fallbackName = invokedAsL7 ? "l7" : "t3";
+    return { command: withArgs(`${fallbackName} ${subcommand}`), launcher: false };
+  }
   // PowerShell runs a quoted path only through the call operator.
   const quoted = hostShellWord(platform, launcher.value);
   const call = platform === "win32" ? `& ${quoted}` : quoted;

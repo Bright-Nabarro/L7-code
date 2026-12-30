@@ -1,18 +1,18 @@
-# Installs the T3 Code CLI from a GitHub Release archive on Windows. Needs
+# Installs the L7 Code CLI from a GitHub Release archive on Windows. Needs
 # only PowerShell 5.1+; no Node, npm, or compiler.
 #
-#   irm https://t3.codes/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Bright-Nabarro/L7-code/l7/scripts/install.ps1 | iex
 #
 # Environment:
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
 #                            (default: stable; preview is a maintainers' test train)
 #   T3CODE_VERSION           exact version to install (overrides T3CODE_CHANNEL)
 #   L7CODE_HOME              L7 home directory (default: ~\.l7)
-#   T3CODE_INSTALL_BIN_DIR   where t3.exe is linked (default: ~\.local\bin)
+#   T3CODE_INSTALL_BIN_DIR   where l7.cmd is written (default: ~\.local\bin)
 #   T3CODE_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
 # The archive is unpacked into $L7CODE_HOME\runtime\versions\<version>, the
-# same layout `t3 service install` uses, so the service reuses this download.
+# same layout `l7 service install` uses, so the service reuses this download.
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -24,7 +24,7 @@ $binDir = if ($env:T3CODE_INSTALL_BIN_DIR) { $env:T3CODE_INSTALL_BIN_DIR } else 
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
 
 function Fail([string] $message) {
-  Write-Error "t3 install: $message"
+  Write-Error "l7 install: $message"
   exit 1
 }
 
@@ -129,7 +129,7 @@ if ($interactive) {
   [Console]::Error.WriteLine()
   for ($i = 0; $i -lt $mark.Length; $i++) {
     $row = $mark[$i].Replace('#', [char]0x2588).Replace('^', [char]0x2580).Replace('_', [char]0x2584)
-    $label = if ($i -eq 1) { "     ${bold}T3 Code$reset" } elseif ($i -eq 2) { "     ${muted}CLI installer$reset" } else { "" }
+    $label = if ($i -eq 1) { "     ${bold}L7 Code$reset" } elseif ($i -eq 2) { "     ${muted}CLI installer$reset" } else { "" }
     [Console]::Error.WriteLine("  $bold$row$reset$label")
   }
   [Console]::Error.WriteLine()
@@ -191,14 +191,14 @@ if ((Test-Path -LiteralPath (Join-Path $targetDir "t3.exe") -PathType Leaf) -and
   New-Item -ItemType Directory -Path $staging | Out-Null
   try {
     if ($interactive) { [Console]::Error.Write("`r$esc[2K") }
-    [Console]::Error.WriteLine("  ${muted}Installing$reset T3 Code $bold$version$reset`n")
+    [Console]::Error.WriteLine("  ${muted}Installing$reset L7 Code $bold$version$reset`n")
     Step "Downloading..."
     try {
       Fetch "$baseUrl/v$version/SHA256SUMS" (Join-Path $staging "SHA256SUMS")
     } catch {
       $status = $_.Exception.Response.StatusCode.value__
       if ($status -eq 404) {
-        Fail "t3 $version has no release archive for win32-$arch; releases before the self-contained CLI can only be installed with 'npm install -g t3@$version'"
+        Fail "l7 $version has no release archive for win32-$arch"
       }
       throw
     }
@@ -212,7 +212,7 @@ if ((Test-Path -LiteralPath (Join-Path $targetDir "t3.exe") -PathType Leaf) -and
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $staging $archive)).Hash.ToLowerInvariant()
     if ($actual -ne $expected) { Fail "checksum mismatch for $archive" }
 
-    Step "Extracting T3 Code..."
+    Step "Extracting L7 Code..."
     # The archive module reads the global preference, not the caller's local scope.
     $savedProgress = $global:ProgressPreference
     try {
@@ -234,29 +234,74 @@ if ((Test-Path -LiteralPath (Join-Path $targetDir "t3.exe") -PathType Leaf) -and
   }
 }
 
-Step "Setting up the t3 command..."
+Step "Setting up the l7 command..."
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-$shim = Join-Path $binDir "t3.cmd"
-# Replace only a shim that runs a version in this home; never the desktop app's or another t3.
-if (Test-Path -LiteralPath $shim) {
+$shim = Join-Path $binDir "l7.cmd"
+function Resolve-RealPath([string] $candidate) {
+  $current = [System.IO.Path]::GetFullPath($candidate).TrimEnd('\', '/')
+  for ($hop = 0; $hop -lt 16; $hop++) {
+    $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+    if (-not $item) { break }
+    $target = if ($item.PSObject.Properties["LinkTarget"] -and $item.LinkTarget) {
+      $item.LinkTarget
+    } elseif ($item.PSObject.Properties["Target"] -and $item.Target) {
+      if ($item.Target -is [array]) { $item.Target[0] } else { $item.Target }
+    } else {
+      $null
+    }
+    if (-not $target) { break }
+    if (-not [System.IO.Path]::IsPathRooted($target)) {
+      $target = Join-Path ([System.IO.Path]::GetDirectoryName($current)) $target
+    }
+    $next = [System.IO.Path]::GetFullPath($target).TrimEnd('\', '/')
+    if ($next.Equals($current, [System.StringComparison]::OrdinalIgnoreCase)) { break }
+    $current = $next
+  }
+  return $current
+}
+$ownedPrefixes = @(
+  ([System.IO.Path]::GetFullPath($versionsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar),
+  ((Resolve-RealPath $versionsDir) + [System.IO.Path]::DirectorySeparatorChar)
+) | Select-Object -Unique
+function Test-OwnedShim([string] $candidatePath) {
+  if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) { return $false }
   $existingTarget = ""
   # The shim is UTF-8 without a BOM; Windows PowerShell 5.1 reads files as ANSI by default.
   # Only a shim exactly as written here counts; a user's wrapper that also runs t3.exe does not.
-  $existing = [System.IO.File]::ReadAllText($shim, [System.Text.Encoding]::UTF8)
+  $existing = [System.IO.File]::ReadAllText($candidatePath, [System.Text.Encoding]::UTF8)
   if ($existing -match '^@echo off\r?\n"([^"]+)" %\*\s*$') { $existingTarget = $Matches[1] }
-  # Full paths, so a target like versions\..\other cannot pass as ours.
-  $ownedPrefix = [System.IO.Path]::GetFullPath($versionsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
-  if ($existingTarget) { $existingTarget = [System.IO.Path]::GetFullPath($existingTarget) }
-  # Exactly <version>\t3.exe, never another program inside a version.
-  $owned = $existingTarget.StartsWith($ownedPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and
-    ($existingTarget.Substring($ownedPrefix.Length) -match '^[^\\/]+\\t3\.exe$')
-  if (-not $owned) {
-    Fail "another t3 is already at $shim. Remove it and run this again, or run $(Join-Path $targetDir 't3.exe') directly."
+  if (-not $existingTarget) { return $false }
+  $resolvedTargets = @(
+    [System.IO.Path]::GetFullPath($existingTarget),
+    (Resolve-RealPath $existingTarget)
+  ) | Select-Object -Unique
+  foreach ($prefix in $ownedPrefixes) {
+    foreach ($resolved in $resolvedTargets) {
+      # Exactly <version>\t3.exe, never another program inside a version.
+      if ($resolved.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+          ($resolved.Substring($prefix.Length) -match '^[^\\/]+\\t3\.exe$')) {
+        return $true
+      }
+    }
+  }
+  return $false
+}
+# Replace only a shim that runs a version in this home; never the desktop app's or another l7.
+if (Test-Path -LiteralPath $shim) {
+  if (-not (Test-OwnedShim $shim)) {
+    Fail "another l7 is already at $shim. Remove it and run this again, or run $(Join-Path $targetDir 't3.exe') directly."
   }
 }
 # UTF-8 without a BOM: cmd.exe reads the shim as-is, and ASCII would corrupt
 # non-ASCII characters in the user's home path.
 [System.IO.File]::WriteAllText($shim, "@echo off`r`n`"$(Join-Path $targetDir 't3.exe')`" %*", (New-Object System.Text.UTF8Encoding $false))
+# Remove a legacy L7 t3.cmd shim in the same binDir, unless L7CODE_HOME resolves to upstream ~/.t3.
+$fullT3Home = Resolve-RealPath $t3Home
+$upstreamT3Home = Resolve-RealPath (Join-Path $HOME ".t3")
+$legacyShim = Join-Path $binDir "t3.cmd"
+if ((-not $fullT3Home.Equals($upstreamT3Home, [System.StringComparison]::OrdinalIgnoreCase)) -and (Test-OwnedShim $legacyShim)) {
+  Remove-Item -LiteralPath $legacyShim -Force -ErrorAction SilentlyContinue
+}
 # Pruning keeps what this shim points at; a background service cannot see $binDir otherwise.
 $launchers = Join-Path $t3Home "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
@@ -264,23 +309,23 @@ if (-not ((Test-Path $launchers) -and ((Get-Content $launchers) -contains $shimP
   [System.IO.File]::AppendAllText($launchers, "$shimPath`r`n", (New-Object System.Text.UTF8Encoding $false))
 }
 if ($interactive) { [Console]::Error.Write("`r$esc[2K") }
-[Console]::Error.WriteLine("  ${green}Installed T3 Code $version$reset`n")
+[Console]::Error.WriteLine("  ${green}Installed L7 Code $version$reset`n")
 if ($binDir.Contains(";")) {
   # PATH would split the folder at the `;`, so name the command in full instead.
   Write-Host "  Run ${bold}& '$($shim.Replace("'", "''"))'$reset to get started.`n"
 } else {
   # Either side may end in a separator. Trim only here: a drive root keeps its `\` for Join-Path.
   $added = ($env:PATH -split ";" | ForEach-Object { $_.TrimEnd('\', '/') }) -notcontains $binDir.TrimEnd('\', '/')
-  # `irm | iex` runs in the user's own session, so t3 works in this window right away.
-  # Last, so it never shadows another t3.
+  # `irm | iex` runs in the user's own session, so l7 works in this window right away.
+  # Last, so it never shadows another l7.
   if ($added) { $env:Path = "$env:Path;$binDir" }
-  # A t3 earlier on PATH runs instead, so name this one in full.
-  $first = Get-Command t3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  # An l7 earlier on PATH runs instead, so name this one in full.
+  $first = Get-Command l7 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($first -and [System.IO.Path]::GetFullPath($first.Source) -ne [System.IO.Path]::GetFullPath($shimPath)) {
-    Write-Host "  Another t3 at $($first.Source) runs first, so run ${bold}& '$($shim.Replace("'", "''"))'$reset to use this one.`n"
+    Write-Host "  Another l7 at $($first.Source) runs first, so run ${bold}& '$($shim.Replace("'", "''"))'$reset to use this one.`n"
   } elseif ($added) {
-    Write-Host "  Run ${bold}t3$reset to get started. For new windows, add $binDir to your PATH.`n"
+    Write-Host "  Run ${bold}l7$reset to get started. For new windows, add $binDir to your PATH.`n"
   } else {
-    Write-Host "  Run ${bold}t3$reset to use T3 Code here, or ${bold}t3 up$reset to use it from your other devices.`n"
+    Write-Host "  Run ${bold}l7$reset to use L7 Code here, or ${bold}l7 up$reset to use it from your other devices.`n"
   }
 }

@@ -125,7 +125,7 @@
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
-  "e370358afa225f8f": ["Den här ", ["build"], "-versionen kan inte uppdatera sig själv från spåret ", ["saved"], ". Byt tillbaka uppdateringsspåret till ", ["build"], ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ", ["saved"], " igen."],
+  "cc2568b41cfb8231": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Install a matching release from GitHub Releases."],
   "1f5f812f6dfbddce": "Ett okänt fel inträffade. Försök igen senare.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "f50c240922fc42a6": "Automatiska uppdateringar är inte tillgängliga just nu.",

@@ -1251,7 +1251,6 @@
   "8e6c40ede6a0d64d": [["product"], " для Android на NitroUI. Использует ", ["package"], " вместе с другими клиентами."],
   "32aa10fee0fdcaeb": [["product"], " для iOS на NitroUI. Использует ", ["package"], " вместе с другими клиентами."],
   "32f50e2de26da758": "Версия",
-  "3375e0b082bbf09f": "Оценить T3 Code",
   "400a0f9306c4cf67": "Рендерер",
   "f9ae912f12bead13": "Движок JavaScript",
   "b6d8055f0ebe5dbc": "Хранилище клиента",
@@ -3469,6 +3468,10 @@
   "d3a26798256de86d": [["count", "plural", { "few": ["Попытка отрисовать ", ["count"], " HTML-страницы"], "many": ["Попытка отрисовать ", ["count"], " HTML-страниц"], "one": ["Попытка отрисовать ", ["count"], " HTML-страницу"], "other": ["Попытка отрисовать ", ["count"], " HTML-страницы"] }]],
   "2fdb19ea67ff5c1b": [["count", "plural", { "few": ["Отправлено ", ["count"], " сообщения"], "many": ["Отправлено ", ["count"], " сообщений"], "one": ["Отправлено ", ["count"], " сообщение"], "other": ["Отправлено ", ["count"], " сообщения"] }]],
   "d614e1263207ab30": [["count", "plural", { "few": ["Попытка отправить ", ["count"], " сообщения"], "many": ["Попытка отправить ", ["count"], " сообщений"], "one": ["Попытка отправить ", ["count"], " сообщение"], "other": ["Попытка отправить ", ["count"], " сообщения"] }]],
+  "d592ff948cff49c4": [["count", "plural", { "one": ["Wrote ", ["count"], " L7 feedback report"], "other": ["Wrote ", ["count"], " L7 feedback reports"] }]],
+  "4b5a2dcb9ff684ec": [["count", "plural", { "one": ["Tried to write ", ["count"], " L7 feedback report"], "other": ["Tried to write ", ["count"], " L7 feedback reports"] }]],
+  "2d545c3444ef976b": [["count", "plural", { "one": ["Searched L7 tools ", ["count"], " time"], "other": ["Searched L7 tools ", ["count"], " times"] }]],
+  "12e549d09a7d4f97": [["count", "plural", { "one": ["Tried to search L7 tools ", ["count"], " time"], "other": ["Tried to search L7 tools ", ["count"], " times"] }]],
   "8c1d2bab52241228": [["count", "plural", { "few": ["Список тредов получен ", ["count"], " раза"], "many": ["Список тредов получен ", ["count"], " раз"], "one": ["Список тредов получен ", ["count"], " раз"], "other": ["Список тредов получен ", ["count"], " раза"] }]],
   "5939640a1b139c05": [["count", "plural", { "few": ["Попытка получить список тредов: ", ["count"], " раза"], "many": ["Попытка получить список тредов: ", ["count"], " раз"], "one": ["Попытка получить список тредов: ", ["count"], " раз"], "other": ["Попытка получить список тредов: ", ["count"], " раза"] }]],
   "231ec63090e5651e": [["count", "plural", { "few": ["Статус задачи проверен ", ["count"], " раза"], "many": ["Статус задачи проверен ", ["count"], " раз"], "one": ["Статус задачи проверен ", ["count"], " раз"], "other": ["Статус задачи проверен ", ["count"], " раза"] }]],
@@ -4393,17 +4396,7 @@
   "94a4108f41bb9fa7": ["Обновление t3@", ["version"], " откачено."],
   "b0e78051d0f50f7d": ["Ошибка обновления t3@", ["version"], "."],
   "271334d88b8554f9": "Не удалось обновить сервер.",
-  "65a0c52354e19a48": [
-    "Эта сборка ",
-    ["build", "select", { "nightly": "Nightly", "other": "Стабильный" }],
-    " не может сама обновиться с канала «",
-    ["saved", "select", { "nightly": "Nightly", "other": "Стабильный" }],
-    "». Верните канал обновлений на «",
-    ["build", "select", { "nightly": "Nightly", "other": "Стабильный" }],
-    "» или нажмите «Ревью» рядом с «Канал обновлений», чтобы повторить переход на «",
-    ["saved", "select", { "nightly": "Nightly", "other": "Стабильный" }],
-    "»."
-  ],
+  "657901f5c49fe5bb": ["This ", ["build", "select", { "nightly": "Nightly", "other": "Stable" }], " build can't update from the ", ["saved", "select", { "nightly": "Nightly", "other": "Stable" }], " track on its own. Install a matching release from GitHub Releases."],
   "bea831d808c58a30": "Не удалось обновить сервер:",
   "806f44c2bf6a1aa6": "Инструменты T3 Code",
   "4794fd5ae2302a97": ["Всегда разрешено: ", ["count"]],
@@ -4878,19 +4871,19 @@
     ]
   ],
   "ff6c7578d7672602": [["status", "select", { "completed": "Секрет запрошен", "declined": "Отклонено: запрос секрета", "failed": "Не удалось запросить секрет", "inProgress": "Запрос секрета", "other": "Запрос секрета", "stopped": "Остановлено: запрос секрета" }]],
-  "f07ed192005ff2e7": [["status", "select", { "completed": "Треды T3 созданы", "declined": "Отклонено: создание тредов T3", "failed": "Не удалось создать треды T3", "inProgress": "Создание тредов T3", "other": "Создание тредов T3", "stopped": "Остановлено: создание тредов T3" }]],
-  "8cba2374c6af2325": [["status", "select", { "completed": "Тред T3 запущен", "declined": "Отклонено: запуск треда T3", "failed": "Не удалось запустить тред T3", "inProgress": "Запуск треда T3", "other": "Запуск треда T3", "stopped": "Остановлено: запуск треда T3" }]],
-  "7143e444132a8d5a": [
-    ["status", "select", { "completed": "Список тредов T3 получен", "declined": "Отклонено: получение списка тредов T3", "failed": "Не удалось получить список тредов T3", "inProgress": "Получение списка тредов T3", "other": "Получение списка тредов T3", "stopped": "Остановлено: получение списка тредов T3" }]
-  ],
-  "9361a5a94ab1a281": [["status", "select", { "completed": "Тред T3 прочитан", "declined": "Отклонено: чтение треда T3", "failed": "Не удалось прочитать тред T3", "inProgress": "Чтение треда T3", "other": "Чтение треда T3", "stopped": "Остановлено: чтение треда T3" }]],
-  "6a0a61799496d235": [["status", "select", { "completed": "Отправлено в тред T3", "declined": "Отклонено: отправка в тред T3", "failed": "Не удалось отправить в тред T3", "inProgress": "Отправка в тред T3", "other": "Отправка в тред T3", "stopped": "Остановлено: отправка в тред T3" }]],
-  "3632732db1ce1416": [["status", "select", { "completed": "Ожидание треда T3 завершено", "declined": "Отклонено: ожидание треда T3", "failed": "Не удалось дождаться треда T3", "inProgress": "Ожидание треда T3", "other": "Ожидание треда T3", "stopped": "Остановлено: ожидание треда T3" }]],
+  "784a9df29c0da0fb": [["status", "select", { "completed": "Created L7 threads", "declined": "Declined to create L7 threads", "failed": "Failed to create L7 threads", "inProgress": "Creating L7 threads", "other": "Creating L7 threads", "stopped": "Stopped creating L7 threads" }]],
+  "7e8a6907581fecb1": [["status", "select", { "completed": "Started an L7 thread", "declined": "Declined to start an L7 thread", "failed": "Failed to start an L7 thread", "inProgress": "Starting an L7 thread", "other": "Starting an L7 thread", "stopped": "Stopped starting an L7 thread" }]],
+  "5b312e4866137e18": [["status", "select", { "completed": "Listed L7 threads", "declined": "Declined to list L7 threads", "failed": "Failed to list L7 threads", "inProgress": "Listing L7 threads", "other": "Listing L7 threads", "stopped": "Stopped listing L7 threads" }]],
+  "2c15518e3fc05c84": [["status", "select", { "completed": "Read an L7 thread", "declined": "Declined to read an L7 thread", "failed": "Failed to read an L7 thread", "inProgress": "Reading an L7 thread", "other": "Reading an L7 thread", "stopped": "Stopped reading an L7 thread" }]],
+  "6803c5c5ef2014a0": [["status", "select", { "completed": "Sent to an L7 thread", "declined": "Declined to send to an L7 thread", "failed": "Failed to send to an L7 thread", "inProgress": "Sending to an L7 thread", "other": "Sending to an L7 thread", "stopped": "Stopped sending to an L7 thread" }]],
+  "eeebb3a39e30a502": [["status", "select", { "completed": "Waited for an L7 thread", "declined": "Declined to wait for an L7 thread", "failed": "Failed to wait for an L7 thread", "inProgress": "Waiting for an L7 thread", "other": "Waiting for an L7 thread", "stopped": "Stopped waiting for an L7 thread" }]],
   "f4dc2a76137673b2": [["status", "select", { "completed": "Запрошена остановка воркфлоу", "declined": "Отклонено: остановка воркфлоу", "failed": "Не удалось остановить воркфлоу", "inProgress": "Остановка воркфлоу", "other": "Остановка воркфлоу", "stopped": "Остановлено: остановка воркфлоу" }]],
   "9570b80e9d58c1e2": [
     ["status", "select", { "completed": "Фоновые ожидания обновлены", "declined": "Отклонено: обновление фоновых ожиданий", "failed": "Не удалось обновить фоновые ожидания", "inProgress": "Обновление фоновых ожиданий", "other": "Обновление фоновых ожиданий", "stopped": "Остановлено: обновление фоновых ожиданий" }]
   ],
-  "0f51af35ebc9e0b0": [["status", "select", { "completed": "Запрошено прерывание треда T3", "declined": "Отклонено: прерывание треда T3", "failed": "Не удалось прервать тред T3", "inProgress": "Прерывание треда T3", "other": "Прерывание треда T3", "stopped": "Остановлено: прерывание треда T3" }]],
+  "0a1309e4b89f282b": [
+    ["status", "select", { "completed": "Requested an interrupt of an L7 thread", "declined": "Declined to interrupt an L7 thread", "failed": "Failed to interrupt an L7 thread", "inProgress": "Interrupting an L7 thread", "other": "Interrupting an L7 thread", "stopped": "Stopped interrupting an L7 thread" }]
+  ],
   "71f02ff85485981b": [
     [
       "status",
@@ -5399,12 +5392,8 @@
   ],
   "11c0cd6577972f59": [["status", "select", { "completed": "Переносы тредов прочитаны", "declined": "Отклонено: чтение переносов тредов", "failed": "Не удалось прочитать переносы тредов", "inProgress": "Чтение переносов тредов", "other": "Чтение переносов тредов", "stopped": "Остановлено: чтение переносов тредов" }]],
   "cf89376931edc8a4": [["status", "select", { "completed": "Тред упорядочен", "declined": "Отклонено: упорядочивание треда", "failed": "Не удалось упорядочить тред", "inProgress": "Упорядочивание треда", "other": "Упорядочивание треда", "stopped": "Остановлено: упорядочивание треда" }]],
-  "8b317df13b514c87": [
-    [
-      "status",
-      "select",
-      { "completed": "Метаданные треда T3 обновлены", "declined": "Отклонено: обновление метаданных треда T3", "failed": "Не удалось обновить метаданные треда T3", "inProgress": "Обновление метаданных треда T3", "other": "Обновление метаданных треда T3", "stopped": "Остановлено: обновление метаданных треда T3" }
-    ]
+  "337f15023415c2af": [
+    ["status", "select", { "completed": "Updated L7 thread metadata", "declined": "Declined to update L7 thread metadata", "failed": "Failed to update L7 thread metadata", "inProgress": "Updating L7 thread metadata", "other": "Updating L7 thread metadata", "stopped": "Stopped updating L7 thread metadata" }]
   ],
   "4324218013bcca9f": [
     [
@@ -5519,6 +5508,8 @@
   ],
   "2a97245638df3df5": [["status", "select", { "completed": "HTML-страница отрисована", "declined": "Отклонено: отрисовка HTML-страницы", "failed": "Не удалось отрисовать HTML-страницу", "inProgress": "Отрисовка HTML-страницы", "other": "Отрисовка HTML-страницы", "stopped": "Остановлено: отрисовка HTML-страницы" }]],
   "cee760b7b971a842": [["status", "select", { "completed": "Сообщение отправлено", "declined": "Отклонено: отправка сообщения", "failed": "Не удалось отправить сообщение", "inProgress": "Отправка сообщения", "other": "Отправка сообщения", "stopped": "Остановлено: отправка сообщения" }]],
+  "64615f6ff80897a0": [["status", "select", { "completed": "Wrote L7 feedback", "declined": "Declined to write L7 feedback", "failed": "Failed to write L7 feedback", "inProgress": "Writing L7 feedback", "other": "Writing L7 feedback", "stopped": "Stopped writing L7 feedback" }]],
+  "6bfac7e070cccd54": [["status", "select", { "completed": "Searched L7 tools", "declined": "Declined to search L7 tools", "failed": "Failed to search L7 tools", "inProgress": "Searching L7 tools", "other": "Searching L7 tools", "stopped": "Stopped searching L7 tools" }]],
   "e9425ec49c42b470": "Размышление",
   "547f96861c267f10": "Прочитан файл",
   "7e2c9d593ebbeb07": [["path"], " и ещё ", ["count"]],
@@ -5725,15 +5716,15 @@
   "40c8e225eed10ca7": "Обновить запланированную задачу",
   "0e50139ae52e8574": "Удалить запланированную задачу",
   "426e688beafeafb5": "Запросить секрет",
-  "65c6ae1b8c479bd9": "Создать треды T3",
-  "0bf893cf81f4d690": "Запустить тред T3",
-  "991645bf3b64de7e": "Список тредов T3",
-  "fd3ad10da61be23e": "Прочитать тред T3",
-  "a4ec28193a956093": "Отправить в тред T3",
-  "aff5dac41c1f2c66": "Дождаться треда T3",
+  "385f047042e37825": "Create L7 threads",
+  "801ebd9776eab648": "Start an L7 thread",
+  "798fff485330447c": "List L7 threads",
+  "2219a16a953e5271": "Read an L7 thread",
+  "b76ac664ebb0816f": "Send to an L7 thread",
+  "0187e892faa1a94c": "Wait for an L7 thread",
   "6c0f36e93d8e8707": "Остановить воркфлоу",
   "ad9eee7524568002": "Обновить фоновые ожидания",
-  "19b48fcc52328f1a": "Прервать тред T3",
+  "735e249a869144af": "Interrupt an L7 thread",
   "c2df5bdda884d8bc": "Передать тред в рабочее дерево git",
   "d27ed5407327d529": "Получить статус рабочего дерева треда",
   "fc504215ae399b8d": "Получить статус браузера предпросмотра",
@@ -5780,7 +5771,7 @@
   "b8f026420851a65e": "Искать по содержимому треда",
   "5f92fd5ae0997594": "Прочитать переносы тредов",
   "51dba0dc3fafe4af": "Упорядочить тред",
-  "aabc7679b1936396": "Обновить метаданные треда T3",
+  "03ed063714c824cd": "Update L7 thread metadata",
   "bfe15d7f26aa7012": "Список веток рабочей области",
   "509b376752a0aaac": "Список вкладок предпросмотра",
   "289a225a6b746ff3": "Закрыть вкладку предпросмотра",
@@ -6887,6 +6878,7 @@
   "8108b43f25cfe8f1": "Свои модели всегда показываются в списке",
   "4072ed310308636f": ["Введите код ", { "i": 1, "v": "v" }, " на странице входа."],
   "b10ae6065e6c2f3f": "Недоступно на этой платформе",
+  "dd524707e2b3ab50": "L7 Connect",
   "2c4a1f91841daf05": "Один тред, та же беседа",
   "f6073c3a3b8a7b7a": "Один тред, новый сеанс",
   "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
@@ -7829,6 +7821,15 @@
   "53d86c6c1d6bd54c": "Добавляйте его, только если компьютер показывает этот код.",
   "ed5a32eddd489a9d": "Ожидание подключения компьютера",
   "60886391b6fa0380": "Ключ этого запроса не совпадает. Отклоните его.",
+  "d5ee6282b10b639f": "username",
+  "557ead7700d4205f": "Signing in…",
+  "f4652520b2ba9b4e": "L7 Connect",
+  "19991949a0368b88": "Sign in to your self-hosted L7 Connect server to access your online computers.",
+  "e5488a0b908ed876": "Server URL",
+  "6498bf7f6fb1554a": "Username",
+  "81f4dd9973774d67": "Password",
+  "900797712f58f0b4": "Server URL must be a valid https:// URL.",
+  "3a58fd180113683a": "Could not sign in to L7 Connect.",
   "305873990baf4738": "Группирует треды боковой панели по папкам проектов. Закреплённые треды остаются наверху, а отложенные и разобранные — под папками.",
   "76d55f86413808ad": "Фон цвета группы",
   "36cb362e5532a52c": "Отключить простую боковую панель",
@@ -8178,14 +8179,6 @@
   "3b2d9ef9d4799c03": "Открытие тредов",
   "a4b4399b75cd2179": "Показывает ваше последнее сообщение вверху, а ответ под ним, вместо перехода в конец.",
   "b7a6a8d6c37949f6": ["Перенести ", ["name"], " на другую машину"],
-  "d181b3bad4079daa": [["count", "plural", { "one": ["Составлен ", ["count"], " отзыв о T3"], "few": ["Составлено ", ["count"], " отзыва о T3"], "many": ["Составлено ", ["count"], " отзывов о T3"], "other": ["Составлено ", ["count"], " отзыва о T3"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "one": ["Попытка составить ", ["count"], " отзыв о T3"], "few": ["Попытка составить ", ["count"], " отзыва о T3"], "many": ["Попытка составить ", ["count"], " отзывов о T3"], "other": ["Попытка составить ", ["count"], " отзыва о T3"] }]],
-  "99d5c1ebf7b55fa5": [["status", "select", { "completed": "Отзыв о T3 составлен", "declined": "Отклонено: составление отзыва о T3", "failed": "Не удалось составить отзыв о T3", "inProgress": "Составление отзыва о T3", "other": "Составление отзыва о T3", "stopped": "Остановлено: составление отзыва о T3" }]],
-  "7691b8f075264bbf": [["count", "plural", { "one": ["Поиск инструментов T3: ", ["count"], " раз"], "few": ["Поиск инструментов T3: ", ["count"], " раза"], "many": ["Поиск инструментов T3: ", ["count"], " раз"], "other": ["Поиск инструментов T3: ", ["count"], " раза"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "one": ["Попытка поиска инструментов T3: ", ["count"], " раз"], "few": ["Попытка поиска инструментов T3: ", ["count"], " раза"], "many": ["Попытка поиска инструментов T3: ", ["count"], " раз"], "other": ["Попытка поиска инструментов T3: ", ["count"], " раза"] }]],
-  "0bbbf11cb77ddc50": [
-    ["status", "select", { "completed": "Выполнен поиск инструментов T3", "declined": "Отклонено: поиск инструментов T3", "failed": "Не удалось выполнить поиск инструментов T3", "inProgress": "Поиск инструментов T3", "other": "Поиск инструментов T3", "stopped": "Остановлено: поиск инструментов T3" }]
-  ],
   "5743338afcf5b9ca": "Попросите агента в T3 Code сделать виджет",
   "16c8e9fab922a117": "Этот виджет удалён",
   "78ec8705c8d14b46": "Обновлено {time}",

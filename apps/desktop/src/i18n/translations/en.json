@@ -125,7 +125,7 @@
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
+  "cc2568b41cfb8231": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Install a matching release from GitHub Releases."],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",

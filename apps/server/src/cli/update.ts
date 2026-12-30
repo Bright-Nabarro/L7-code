@@ -35,6 +35,8 @@ import {
   ensurePinnedRuntimeInstalled,
   findPosixLaunchers,
   generatedWindowsShimTarget,
+  isLegacyT3LauncherName,
+  isSharedUpstreamT3Home,
   launcherOwnsVersionsDir,
   isUnpublishedRelease,
   pinnedRuntimePaths,
@@ -42,6 +44,7 @@ import {
   PinnedRuntimePreflightBlockedError,
   pinnedRuntimeVersionsDir,
   prunePinnedRuntimes,
+  readPosixLauncherTarget,
   recordPinnedRuntimeLauncher,
   resolveLauncherPath,
   windowsShimTarget,
@@ -99,7 +102,7 @@ const buildAuthenticatedUpdateCommand = (input: {
   readonly allowDowngrade?: boolean;
   readonly assumeYes?: boolean;
 }): string => {
-  const parts = ["t3", "update"];
+  const parts = ["l7", "update"];
   if (input.requestedVersion !== undefined) {
     parts.push(input.requestedVersion);
   } else if (input.channel !== undefined) {
@@ -238,11 +241,12 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   const platform = yield* HostProcess.Platform;
   if (input.launchedAs === undefined) return Option.none<string>();
   const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
+  const sharedUpstreamT3Home = yield* isSharedUpstreamT3Home(input.baseDir);
   const remember = (launcher: string) =>
     recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
         (cause) =>
-          new CliUpdateError({ reason: `Could not record the t3 launcher at ${launcher}.`, cause }),
+          new CliUpdateError({ reason: `Could not record the l7 launcher at ${launcher}.`, cause }),
       ),
     );
 
@@ -262,48 +266,92 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
           );
     const repointed: Array<string> = [];
     for (const shimPath of yield* findWindowsShims(input.launchedAs, versionsDir)) {
+      if (sharedUpstreamT3Home && isLegacyT3LauncherName(path, shimPath)) continue;
       const current = yield* fs.readFileString(shimPath).pipe(Effect.option);
       // Only a shim exactly as written; an edited one is the user's own wrapper.
       const quoted = Option.isSome(current) ? generatedWindowsShimTarget(current.value) : undefined;
       if (quoted === undefined || !(yield* ownsTarget(quoted))) continue;
-      yield* remember(shimPath);
-      yield* fs.writeFileString(shimPath, `@echo off\r\n"${input.targetEntryPath}" %*`).pipe(
+      let targetShim = shimPath;
+      let removeLegacy = false;
+      if (!sharedUpstreamT3Home && isLegacyT3LauncherName(path, shimPath)) {
+        const migrated = path.join(path.dirname(shimPath), "l7.cmd");
+        const existingMigrated = yield* fs.readFileString(migrated).pipe(Effect.option);
+        const migratedTarget = Option.isSome(existingMigrated)
+          ? generatedWindowsShimTarget(existingMigrated.value)
+          : undefined;
+        const canWriteMigrated =
+          Option.isNone(existingMigrated) ||
+          (migratedTarget !== undefined && (yield* ownsTarget(migratedTarget)));
+        if (canWriteMigrated) {
+          targetShim = migrated;
+          removeLegacy = true;
+        }
+      }
+      yield* remember(targetShim);
+      yield* fs.writeFileString(targetShim, `@echo off\r\n"${input.targetEntryPath}" %*`).pipe(
         Effect.mapError(
           (cause) =>
             new CliUpdateError({
-              reason: `Could not rewrite the t3 launcher at ${shimPath}.`,
+              reason: `Could not rewrite the l7 launcher at ${targetShim}.`,
               cause,
             }),
         ),
       );
-      repointed.push(shimPath);
+      if (removeLegacy) {
+        yield* fs.remove(shimPath).pipe(Effect.ignore);
+      }
+      repointed.push(targetShim);
     }
     return Option.fromNullishOr(repointed[0]);
   }
 
   // Keep outer aliases intact. A legacy launcher is the link that points into runtime/versions.
   const legacy = yield* followLauncherSymlinks(input.launchedAs);
+  const throughOuterAlias = legacy !== undefined && legacy.launcher !== input.launchedAs;
   const launchers = yield* findPosixLaunchers({
     launchedAs: legacy?.launcher ?? input.launchedAs,
     versionsDir,
   });
+  const repointed: Array<string> = [];
   for (const launcher of launchers) {
-    yield* remember(launcher);
+    if (sharedUpstreamT3Home && isLegacyT3LauncherName(path, launcher)) continue;
+    let targetLauncher = launcher;
+    let removeLegacy = false;
+    if (!sharedUpstreamT3Home && !throughOuterAlias && isLegacyT3LauncherName(path, launcher)) {
+      const migrated = path.join(path.dirname(launcher), "l7");
+      const migratedExists =
+        (yield* fs.exists(migrated).pipe(Effect.orElseSucceed(() => false))) ||
+        Option.isSome(yield* fs.readLink(migrated).pipe(Effect.option));
+      const migratedTarget = migratedExists ? yield* readPosixLauncherTarget(migrated) : undefined;
+      const canWriteMigrated =
+        !migratedExists ||
+        (migratedTarget !== undefined &&
+          launcherOwnsVersionsDir(path, versionsDir, migratedTarget));
+      if (canWriteMigrated) {
+        targetLauncher = migrated;
+        removeLegacy = true;
+      }
+    }
+    yield* remember(targetLauncher);
     yield* writePosixLauncher({
-      launcher,
+      launcher: targetLauncher,
       executable: input.targetEntryPath,
       exclusive: false,
     }).pipe(
       Effect.mapError(
         (cause) =>
           new CliUpdateError({
-            reason: `Could not repoint the t3 launcher at ${launcher}.`,
+            reason: `Could not repoint the l7 launcher at ${targetLauncher}.`,
             cause,
           }),
       ),
     );
+    if (removeLegacy) {
+      yield* fs.remove(launcher).pipe(Effect.ignore);
+    }
+    repointed.push(targetLauncher);
   }
-  return Option.fromNullishOr(launchers[0]);
+  return Option.fromNullishOr(repointed[0]);
 });
 
 /** Windows executables see their own path, so locate the installer shims by matching their target. */
@@ -319,16 +367,19 @@ const findWindowsShims = Effect.fn("cli.update.find_windows_shims")(function* (
     ...(environment["PATH"] ?? environment["Path"] ?? "").split(";"),
   ]
     .filter((entry) => entry.trim().length > 0)
-    .map((directory) => ({
-      shimPath: path.join(directory, "t3.cmd"),
-      parseTarget: windowsShimTarget,
-    }));
+    .flatMap((directory) =>
+      (["l7.cmd", "t3.cmd"] as const).map((name) => ({
+        shimPath: path.join(directory, name),
+        parseTarget: windowsShimTarget,
+      })),
+    );
   if (versionsDir !== undefined) {
     const recorded = yield* fs
       .readFileString(path.join(path.dirname(versionsDir), "launchers"))
       .pipe(Effect.orElseSucceed(() => ""));
     for (const shimPath of recorded.split(/\r?\n/)) {
-      if (path.isAbsolute(shimPath) && path.basename(shimPath).toLowerCase() === "t3.cmd") {
+      const basename = path.basename(shimPath).toLowerCase();
+      if (path.isAbsolute(shimPath) && (basename === "l7.cmd" || basename === "t3.cmd")) {
         candidates.push({ shimPath, parseTarget: generatedWindowsShimTarget });
       }
     }
@@ -360,7 +411,7 @@ const updateFlags = {
   ...projectLocationFlags,
   channel: Flag.Literals("channel", CLI_RELEASE_CHANNELS).pipe(
     Flag.withDescription(
-      "Release channel to follow. Defaults to the channel this t3 was published on.",
+      "Release channel to follow. Defaults to the channel this l7 was published on.",
     ),
     Flag.optional,
   ),
@@ -395,7 +446,7 @@ export const updateCommand = Command.make("update", {
   version: versionArgument,
 }).pipe(
   Command.withDescription(
-    "Download a newer t3 and switch this machine to it, including the background service when one is installed.",
+    "Download a newer l7 and switch this machine to it, including the background service when one is installed.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -503,7 +554,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   }
   if (input.requestedVersion !== undefined && !isExactServiceVersion(input.requestedVersion)) {
     return yield* new CliUpdateError({
-      reason: `'${input.requestedVersion}' is not an exact t3 version.`,
+      reason: `'${input.requestedVersion}' is not an exact l7 version.`,
     });
   }
   const retryCommand = buildAuthenticatedUpdateCommand({
@@ -527,10 +578,10 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   if (targetChannel === "preview" && currentChannel !== "preview") {
     yield* Console.log(
       [
-        `t3@${targetVersion} is a preview build.`,
+        `l7@${targetVersion} is a preview build.`,
         "  Preview builds are cut by maintainers from unreleased branches to exercise the release",
         "  pipeline. They can be broken, receive no fixes, and are never offered as updates; you",
-        `  will have to switch back to ${currentChannel} yourself with \`t3 update --channel ${currentChannel} --allow-downgrade\`.`,
+        `  will have to switch back to ${currentChannel} yourself with \`l7 update --channel ${currentChannel} --allow-downgrade\`.`,
       ].join("\n"),
     );
     if (!(process.stdin.isTTY && process.stdout.isTTY)) {
@@ -571,14 +622,14 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   if (executableCurrent && serviceCurrent) {
     yield* Console.log(
       serviceVersion !== undefined
-        ? `t3 and its background service are already on ${targetVersion} (${targetChannel}).`
-        : `t3 is already on ${targetVersion} (${targetChannel}).`,
+        ? `l7 and its background service are already on ${targetVersion} (${targetChannel}).`
+        : `l7 is already on ${targetVersion} (${targetChannel}).`,
     );
     return;
   }
   if (!input.allowDowngrade && compareExactServiceVersions(targetVersion, newestInstalled) < 0) {
     return yield* new CliUpdateError({
-      reason: `t3@${targetVersion} is older than the installed ${newestInstalled}. Pass --allow-downgrade to install it anyway.`,
+      reason: `l7@${targetVersion} is older than the installed ${newestInstalled}. Pass --allow-downgrade to install it anyway.`,
     });
   }
 
@@ -617,7 +668,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
     } else {
       yield* Console.log(
-        "  Not a terminal, so the service keeps running its current version. Rerun with --yes to restart it now, or run `t3 service restart` later.",
+        "  Not a terminal, so the service keeps running its current version. Rerun with --yes to restart it now, or run `l7 service restart` later.",
       );
     }
   }
@@ -651,7 +702,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
                 ? error
                 : new PinnedRuntimePreflightBlockedError({
                     version: targetVersion,
-                    reason: `t3@${targetVersion} could not confirm it supports this database (its check exited with code ${error.exitCode}), so t3 did not switch to it.`,
+                    reason: `l7@${targetVersion} could not confirm it supports this database (its check exited with code ${error.exitCode}), so l7 did not switch to it.`,
                   }),
             ),
         }),
@@ -682,20 +733,20 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       if (mirror !== undefined) {
         return Effect.fail(
           new CliUpdateError({
-            reason: `${mirror.organization}'s update mirror has no t3@${targetVersion} for this machine.`,
+            reason: `${mirror.organization}'s update mirror has no l7@${targetVersion} for this machine.`,
           }),
         );
       }
       if (githubToken === undefined) {
         return Effect.fail(
           new CliUpdateError({
-            reason: `No release archive was found for t3@${targetVersion}. If it's behind auth, run \`${retryCommand}\`.`,
+            reason: `No release archive was found for l7@${targetVersion}. If it's behind auth, run \`${retryCommand}\`.`,
           }),
         );
       }
       return Effect.fail(
         new CliUpdateError({
-          reason: `No release archive was found for t3@${targetVersion}. Make sure the release exists and your GitHub token has access to Bright-Nabarro/L7-code.`,
+          reason: `No release archive was found for l7@${targetVersion}. Make sure the release exists and your GitHub token has access to Bright-Nabarro/L7-code.`,
         }),
       );
     }),
@@ -731,7 +782,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       Effect.mapError(
         (error) =>
           new CliUpdateError({
-            reason: `t3@${targetVersion} is installed but the background service could not be ${restartService ? "updated" : "pointed at it"}: ${error.message}`,
+            reason: `l7@${targetVersion} is installed but the background service could not be ${restartService ? "updated" : "pointed at it"}: ${error.message}`,
             cause: error,
           }),
       ),
@@ -751,9 +802,9 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     });
   }
 
-  progress.success(`Installed T3 Code ${targetVersion}`);
+  progress.success(`Installed L7 Code ${targetVersion}`);
   if (Option.isSome(repointed)) {
-    yield* Console.log("  Run t3 to get started.\n");
+    yield* Console.log("  Run l7 to get started.\n");
   } else {
     // Command Prompt and PowerShell share no quoted form, so Windows keeps the bare path.
     const entry =
@@ -777,7 +828,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
           ? `the version before ${serviceVersion}`
           : serviceVersion;
     yield* Console.log(
-      `  Background service still running ${running}. Run \`t3 service restart\` when you are ready to switch it to ${targetVersion}.`,
+      `  Background service still running ${running}. Run \`l7 service restart\` when you are ready to switch it to ${targetVersion}.`,
     );
   } else if (status.installed && status.installedBaseDir === undefined) {
     yield* Console.log(

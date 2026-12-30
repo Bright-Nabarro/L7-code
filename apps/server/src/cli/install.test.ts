@@ -44,7 +44,7 @@ const setup = Effect.gen(function* () {
         ...env,
       }),
     );
-  return { root, npmPackage, runtimeDir, executable, link: path.join(binDir, "t3"), provide };
+  return { root, npmPackage, runtimeDir, executable, link: path.join(binDir, "l7"), provide };
 });
 
 it.layer(NodeServices.layer)("t3 install", (it) => {
@@ -69,18 +69,18 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       yield* fs.symlink(path.join(alias, "runtime/versions", VERSION, "t3"), link);
       const onPath = yield* provide(installCli(), { PATH: `/usr/bin:${path.join(root, "bin")}/` });
       assert.isTrue(onPath.onPath);
-      // Another t3 earlier on PATH still runs first, so `t3` would not run this one.
+      // Another l7 earlier on PATH still runs first, so `l7` would not run this one.
       const binDir = path.join(root, "bin");
       const otherBin = path.join(root, "other-bin");
       yield* fs.makeDirectory(otherBin);
-      yield* fs.writeFileString(path.join(otherBin, "t3"), "", { mode: 0o755 });
+      yield* fs.writeFileString(path.join(otherBin, "l7"), "", { mode: 0o755 });
       const installIn = (cwd: string, PATH: string) =>
         provide(installCli().pipe(Effect.provideService(HostProcess.WorkingDirectory, cwd)), {
           PATH,
         });
       const assertShadowed = (result: Effect.Success<ReturnType<typeof installCli>>) => {
         assert.isFalse(result.onPath);
-        assert.equal(result.shadowedBy, path.join(otherBin, "t3"));
+        assert.equal(result.shadowedBy, path.join(otherBin, "l7"));
         assert.isUndefined(result.pathCommand);
       };
       assertShadowed(yield* provide(installCli(), { PATH: `${otherBin}:${binDir}` }));
@@ -100,30 +100,30 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         assert.isUndefined(installedOnPath.shadowedBy);
       }
       yield* fs.remove(alias);
-      yield* fs.remove(path.join(otherBin, "t3"));
-      yield* fs.makeDirectory(path.join(otherBin, "t3"));
+      yield* fs.remove(path.join(otherBin, "l7"));
+      yield* fs.makeDirectory(path.join(otherBin, "l7"));
       const directory = yield* provide(installCli(), {
         PATH: `${otherBin}:${path.join(root, "bin")}`,
       });
       assert.isTrue(directory.onPath);
       assert.isUndefined(directory.shadowedBy);
       const recorded = yield* fs.readFileString(path.join(runtimeDir, "launchers"));
-      assert.equal(recorded, `\n${yield* fs.realPath(path.join(root, "bin"))}/t3\n`);
+      assert.equal(recorded, `\n${yield* fs.realPath(path.join(root, "bin"))}/l7\n`);
 
       yield* fs.remove(link);
       yield* fs.writeFileString(link, "#!/bin/sh\n");
       const error = yield* provide(installCli()).pipe(Effect.flip);
-      assert.include(error.message, "Another t3 is already at");
+      assert.include(error.message, "Another l7 is already at");
       assert.equal(yield* fs.readFileString(link), "#!/bin/sh\n");
 
       // Only `<version>/t3` is ours, not another program inside a version.
       yield* fs.remove(link);
       yield* fs.symlink(path.join(runtimeDir, "versions/0.0.1/node"), link);
       const sibling = yield* provide(installCli()).pipe(Effect.flip);
-      assert.include(sibling.message, "Another t3 is already at");
+      assert.include(sibling.message, "Another l7 is already at");
       // This home's desktop launcher is replaced, as install.sh does.
       yield* fs.remove(link);
-      yield* fs.symlink(path.join(root, ".t3/bin/t3"), link);
+      yield* fs.symlink(path.join(root, ".t3/bin/l7"), link);
       yield* provide(installCli());
       assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
 
@@ -158,15 +158,15 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.equal(yield* fs.readFileString(link), "#!/bin/sh\necho raced\n");
       yield* fs.remove(link);
 
-      // Windows writes a t3.cmd: only over its own, and only for paths cmd can run.
-      const shim = path.join(root, "bin", "t3.cmd");
+      // Windows writes an l7.cmd: only over its own, and only for paths cmd can run.
+      const shim = path.join(root, "bin", "l7.cmd");
       const windows = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         provide(effect.pipe(Effect.provideService(HostProcess.Platform, "win32")));
       const desktopShim =
         '@echo off\r\nrem Written by T3 Code\r\n"C:\\T3 Code\\T3 Code.exe" "x" %*\r\n';
       yield* fs.writeFileString(shim, desktopShim);
       const foreignShim = yield* windows(installCli()).pipe(Effect.flip);
-      assert.include(foreignShim.message, "Another t3 is already at");
+      assert.include(foreignShim.message, "Another l7 is already at");
       assert.equal(yield* fs.readFileString(shim), desktopShim);
       // A user's wrapper that also runs a managed t3.exe is still theirs.
       const wrapper = `@echo off\r\nset FOO=1\r\n"${path.join(runtimeDir, "versions/0.0.1/t3.exe")}" %*`;
@@ -204,7 +204,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       yield* fs.symlink(path.join(root, "bin"), binJunction);
       const otherWinBin = path.join(root, "other-win-bin");
       yield* fs.makeDirectory(otherWinBin);
-      yield* fs.writeFileString(path.join(otherWinBin, "t3.EXE"), "");
+      yield* fs.writeFileString(path.join(otherWinBin, "l7.EXE"), "");
       const windowsOnPath = (PATH: string) =>
         provide(installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")), { PATH });
       const viaJunction = yield* windowsOnPath(`${binJunction};${otherWinBin}`);
@@ -216,7 +216,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
           Effect.provideService(FileSystem.FileSystem, {
             ...fs,
             realPath: (target) =>
-              target === path.join(binJunction, "t3.cmd")
+              target === path.join(binJunction, "l7.cmd")
                 ? fs.realPath(target).pipe(Effect.map((real) => real.toUpperCase()))
                 : fs.realPath(target),
           }),
@@ -227,15 +227,15 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.isUndefined(viaJunctionCased.shadowedBy);
       const shadowedWin = yield* windowsOnPath(`${otherWinBin};${binJunction}`);
       assert.isFalse(shadowedWin.onPath);
-      assert.equal(shadowedWin.shadowedBy, path.join(otherWinBin, "t3.EXE"));
-      // A higher-precedence t3.exe in binDir (direct or junctioned) still shadows t3.cmd.
+      assert.equal(shadowedWin.shadowedBy, path.join(otherWinBin, "l7.EXE"));
+      // A higher-precedence l7.exe in binDir (direct or junctioned) still shadows l7.cmd.
       const directBinDir = path.join(root, "bin");
-      const sameDirExe = path.join(directBinDir, "t3.EXE");
+      const sameDirExe = path.join(directBinDir, "l7.EXE");
       yield* fs.writeFileString(sameDirExe, "");
       for (const candidateDir of [binJunction, directBinDir]) {
         const shadowedSameDir = yield* windowsOnPath(`${candidateDir};${otherWinBin}`);
         assert.isFalse(shadowedSameDir.onPath);
-        assert.equal(shadowedSameDir.shadowedBy, path.join(candidateDir, "t3.EXE"));
+        assert.equal(shadowedSameDir.shadowedBy, path.join(candidateDir, "l7.EXE"));
         const cmdFirst = yield* provide(
           installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")),
           { PATH: `${candidateDir};${otherWinBin}`, PATHEXT: ".CMD;.EXE" },
@@ -269,14 +269,14 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         const alias = path.join(root, "alias");
         const binDir = path.dirname(link);
         const pruned = path.join(alias, "runtime/versions/0.0.1/t3");
-        const desktop = path.join(alias, "bin/t3");
+        const desktop = path.join(alias, "bin/l7");
         const outside = path.join(root, "outside");
         yield* fs.symlink(path.join(root, ".t3"), alias);
         yield* fs.makeDirectory(binDir, { recursive: true });
         yield* fs.makeDirectory(path.join(outside, "d0/d1/d2"), { recursive: true });
         yield* fs.makeDirectory(path.join(outside, "bin"));
         yield* fs.writeFileString(path.join(outside, "t3"), "", { mode: 0o755 });
-        yield* fs.writeFileString(path.join(outside, "bin/t3"), "", { mode: 0o755 });
+        yield* fs.writeFileString(path.join(outside, "bin/l7"), "", { mode: 0o755 });
         yield* fs.symlink(path.join(outside, "d0/d1/d2"), path.join(runtimeDir, "versions/evil"));
         yield* fs.makeDirectory(path.join(runtimeDir, "versions/0.0.1\\tools"));
         yield* fs.writeFileString(path.join(runtimeDir, "versions/0.0.1\\tools/t3"), "", {
@@ -312,7 +312,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
           // `..` after a symlinked directory leaves it in the kernel's walk, not the lexical one.
           `${alias}/runtime/versions/evil/../0.0.1/t3`,
           `${alias}/runtime/versions/evil/../${VERSION}/t3`,
-          `${alias}/runtime/versions/evil/../../../bin/t3`,
+          `${alias}/runtime/versions/evil/../../../bin/l7`,
           `${alias}/runtime/versions/missing/../0.0.1/t3`,
           // On POSIX this is one literal filename in binDir, not a path up to the runtime.
           "..\\.t3\\runtime\\versions\\0.0.1\\t3",
@@ -325,16 +325,16 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
           yield* fs.remove(link, { force: true });
           yield* fs.symlink(bad, link);
           const error = yield* provide(installCli()).pipe(Effect.flip);
-          assert.include(error.message, "Another t3 is already at", bad);
+          assert.include(error.message, "Another l7 is already at", bad);
         }
 
         // A desktop launcher that is itself a link to a foreign binary is not ours.
         yield* fs.makeDirectory(path.join(root, ".t3/bin"));
-        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/t3"));
+        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/l7"));
         yield* fs.remove(link);
         yield* fs.symlink(desktop, link);
         const hijacked = yield* provide(installCli()).pipe(Effect.flip);
-        assert.include(hijacked.message, "Another t3 is already at");
+        assert.include(hijacked.message, "Another l7 is already at");
       }),
   );
 
@@ -382,33 +382,33 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       yield* offer(false, { args: ["auth", "session", "issue", "--token-only"] });
       const globalBin = path.join(root, "global-bin");
       yield* fs.makeDirectory(globalBin);
-      yield* fs.writeFileString(path.join(globalBin, "t3"), "");
-      yield* fs.chmod(path.join(globalBin, "t3"), 0o755);
+      yield* fs.writeFileString(path.join(globalBin, "l7"), "");
+      yield* fs.chmod(path.join(globalBin, "l7"), 0o755);
       yield* offer(false, { env: { PATH: globalBin } });
       assert.equal(asked, 0);
       assert.isFalse(yield* fs.exists(link));
 
-      // A directory or non-executable file named `t3` on PATH is not an installed t3.
+      // A directory or non-executable file named `l7` on PATH is not an installed l7.
       const dirBin = path.join(root, "dir-bin");
-      yield* fs.makeDirectory(path.join(dirBin, "t3"), { recursive: true });
+      yield* fs.makeDirectory(path.join(dirBin, "l7"), { recursive: true });
       const nonExecBin = path.join(root, "non-exec-bin");
       yield* fs.makeDirectory(nonExecBin);
-      yield* fs.writeFileString(path.join(nonExecBin, "t3"), "");
+      yield* fs.writeFileString(path.join(nonExecBin, "l7"), "");
       assert.isFalse(yield* offer(undefined, { env: { PATH: dirBin } }));
       assert.equal(asked, 1);
       assert.isFalse(yield* offer(undefined, { env: { PATH: nonExecBin } }));
       assert.equal(asked, 2);
       asked = 0;
 
-      // A runner's own .bin on PATH, even found through a bare launcher record, is not an installed t3.
+      // A runner's own .bin on PATH, even found through a bare launcher record, is not an installed l7.
       const npxBin = path.join(npmPackage, "../.bin");
       const pnpmBin = path.join(root, ".cache/pnpm/dlx/abc/node_modules/.bin");
       for (const bin of [npxBin, pnpmBin]) {
         yield* fs.makeDirectory(bin, { recursive: true });
-        yield* fs.writeFileString(path.join(bin, "t3"), "");
-        yield* fs.chmod(path.join(bin, "t3"), 0o755);
+        yield* fs.writeFileString(path.join(bin, "l7"), "");
+        yield* fs.chmod(path.join(bin, "l7"), 0o755);
       }
-      yield* fs.writeFileString(path.join(runtimeDir, "launchers"), "t3\n");
+      yield* fs.writeFileString(path.join(runtimeDir, "launchers"), "l7\n");
       assert.isFalse(yield* offer(undefined, { env: { PATH: `${npxBin}:${pnpmBin}` } }));
       assert.equal(asked, 1);
       assert.isFalse(yield* fs.exists(path.join(runtimeDir, "install-prompt-declined")));
@@ -456,6 +456,60 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.isTrue(yield* Fiber.join(unanswered));
       assert.isTrue(yield* fs.exists(declined));
       assert.isFalse(yield* fs.exists(link));
+    }),
+  );
+
+  it.effect("cleans legacy L7 t3.cmd on Windows install without touching upstream T3", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const l7Home = path.join(root, ".l7");
+      const binDir = path.join(root, "bin");
+      const oldExe = path.join(l7Home, "runtime", "versions", "0.1.21", "t3.exe");
+      const newExe = path.join(l7Home, "runtime", "versions", "0.1.22", "t3.exe");
+      yield* fs.makeDirectory(path.dirname(oldExe), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(newExe), { recursive: true });
+      yield* fs.makeDirectory(binDir, { recursive: true });
+      yield* fs.writeFileString(oldExe, "");
+      yield* fs.writeFileString(newExe, "");
+      const legacyT3Cmd = path.join(binDir, "t3.cmd");
+      const l7Cmd = path.join(binDir, "l7.cmd");
+
+      // Legacy L7 shim pointing into ~/.l7/runtime/versions is removed during install.
+      yield* fs.writeFileString(legacyT3Cmd, `@echo off\r\n"${oldExe}" %*`);
+      yield* installCli().pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.ExecutablePath, newExe),
+        Effect.provideService(HostProcess.HomeDirectory, root),
+        Effect.provideService(HostProcess.Environment, { T3CODE_INSTALL_BIN_DIR: binDir }),
+      );
+      assert.equal(yield* fs.readFileString(l7Cmd), `@echo off\r\n"${newExe}" %*`);
+      assert.isFalse(yield* fs.exists(legacyT3Cmd));
+
+      // An upstream T3 shim pointing into ~/.t3 is left untouched.
+      const upstreamT3Cmd = `@echo off\r\n"${path.join(root, ".t3", "runtime", "versions", "0.1.0", "t3.exe")}" %*`;
+      yield* fs.writeFileString(legacyT3Cmd, upstreamT3Cmd);
+      yield* installCli().pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.ExecutablePath, newExe),
+        Effect.provideService(HostProcess.HomeDirectory, root),
+        Effect.provideService(HostProcess.Environment, { T3CODE_INSTALL_BIN_DIR: binDir }),
+      );
+      assert.equal(yield* fs.readFileString(legacyT3Cmd), upstreamT3Cmd);
+
+      // Non-standalone fallback points to L7-code, never upstream t3.codes.
+      const nonStandaloneError = yield* installCli().pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.IsExecutable, false),
+        Effect.provideService(HostProcess.HomeDirectory, root),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.flip,
+      );
+      assert.include(nonStandaloneError.message, "Bright-Nabarro/L7-code");
+      assert.notInclude(nonStandaloneError.message, "t3.codes");
     }),
   );
 });

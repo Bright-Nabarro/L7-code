@@ -24,7 +24,7 @@ const upToDateNightly: DesktopUpdateState = {
 };
 
 // This build carries the Stable package version, as a custom frontend does.
-it("reports the running Nightly app, not the custom frontend's Stable build version", async () => {
+it("reports the running app version, hides update track switching, and links Android to L7 Releases", async () => {
   using _bridge = stubGlobal("desktopBridge", {
     getAppBranding: () => null,
     getLocalEnvironmentBootstraps: () => [],
@@ -37,9 +37,9 @@ it("reports the running Nightly app, not the custom frontend's Stable build vers
   const { AboutSettingsPanel } = await import("./SettingsPanels");
   await using screen = await render(<AboutSettingsPanel />);
 
-  await expect
-    .element(screen.getByRole("combobox", { name: "Update track" }))
-    .toHaveTextContent("Nightly");
+  expect(screen.container.querySelector('[aria-label="Update track"]')).toBeNull();
   expect.soft(screen.container.textContent).toContain(upToDateNightly.currentVersion);
   expect.soft(screen.container.textContent).not.toContain("still runs Stable");
+  expect.soft(screen.container.textContent).toContain("Android");
+  expect.soft(screen.container.textContent).not.toContain("iPhone and iPad");
 });

@@ -125,7 +125,7 @@
   "2a756fa33474e953": "Reiniciar",
   "ff98238d55935e08": "Error al buscar actualizaciones",
   "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
-  "e370358afa225f8f": ["Esta compilación ", ["build"], " no puede actualizarse por sí sola desde el canal ", ["saved"], ". Vuelve a poner el canal de actualizaciones en ", ["build"], " o usa Revisar junto a Canal de actualizaciones para reintentar el cambio a ", ["saved"], "."],
+  "cc2568b41cfb8231": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Install a matching release from GitHub Releases."],
   "1f5f812f6dfbddce": "Se produjo un error desconocido. Vuelve a intentarlo más tarde.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "f50c240922fc42a6": "Las actualizaciones automáticas no están disponibles ahora mismo.",

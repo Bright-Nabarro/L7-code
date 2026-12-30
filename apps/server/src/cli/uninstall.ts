@@ -19,6 +19,8 @@ import * as BootService from "../cloud/bootService.ts";
 import {
   findPosixLauncher,
   generatedWindowsShimTarget,
+  isLegacyT3LauncherName,
+  isSharedUpstreamT3Home,
   isVersionExecutable,
   launcherOwnsVersionsDir,
   pinnedRuntimeVersionsDir,
@@ -148,7 +150,11 @@ const findUnrecordedLaunchers = Effect.fn("cli.uninstall.find_unrecorded_launche
       .split(platform === "win32" ? ";" : ":")
       .filter((directory) => path.isAbsolute(directory)),
   ]
-    .map((directory) => path.join(directory, platform === "win32" ? "t3.cmd" : "t3"))
+    .flatMap((directory) =>
+      (platform === "win32" ? (["l7.cmd", "t3.cmd"] as const) : (["l7", "t3"] as const)).map(
+        (name) => path.join(directory, name),
+      ),
+    )
     // A version's own entry on PATH goes with the runtime directory.
     .filter((candidate) => !launcherOwnsVersionsDir(path, versionsDir, candidate));
   const owned: Array<string> = [];
@@ -201,26 +207,33 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
   const servesThisHome = installedBaseDir !== undefined && status.otherBaseDir === undefined;
   const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
   const runtimeDir = path.dirname(versionsDir);
+  const sharedUpstreamT3Home = yield* isSharedUpstreamT3Home(input.baseDir);
   const launchedAs = (yield* HostProcess.IsExecutable) ? yield* resolveLauncherPath : undefined;
   const launchedFrom = yield* findOwnedLauncher({ launchedAs, versionsDir });
+  const rawLaunchers = [
+    ...new Set([
+      ...(launchedFrom === undefined ? [] : [launchedFrom]),
+      ...(yield* findRecordedLaunchers(versionsDir)),
+      ...(yield* findUnrecordedLaunchers(versionsDir)),
+    ]),
+  ];
   const plan: UninstallPlan = {
-    service: servesThisHome,
+    service: sharedUpstreamT3Home ? false : servesThisHome,
     otherHomeService: servesThisHome ? undefined : installedBaseDir,
     unknownHomeService:
       status.supported && status.installed && installedBaseDir === undefined
         ? status.unitPath
         : undefined,
     versionsDir,
-    launchers: [
-      ...new Set([
-        ...(launchedFrom === undefined ? [] : [launchedFrom]),
-        ...(yield* findRecordedLaunchers(versionsDir)),
-        ...(yield* findUnrecordedLaunchers(versionsDir)),
-      ]),
-    ],
-    runtimeDir: (yield* fs.exists(runtimeDir).pipe(Effect.orElseSucceed(() => false)))
-      ? runtimeDir
-      : undefined,
+    // When sharing upstream ~/.t3, never remove upstream T3 launchers, service, or runtime dir.
+    launchers: sharedUpstreamT3Home
+      ? rawLaunchers.filter((launcher) => !isLegacyT3LauncherName(path, launcher))
+      : rawLaunchers,
+    runtimeDir:
+      !sharedUpstreamT3Home &&
+      (yield* fs.exists(runtimeDir).pipe(Effect.orElseSucceed(() => false)))
+        ? runtimeDir
+        : undefined,
     userdataDir: path.join(input.baseDir, "userdata"),
   };
   return plan;
@@ -237,7 +250,7 @@ export const uninstallCommand = Command.make("uninstall", {
   ),
 }).pipe(
   Command.withDescription(
-    "Remove t3 from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
+    "Remove l7 from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -259,12 +272,12 @@ export const uninstallCommand = Command.make("uninstall", {
 const logLeftService = (plan: UninstallPlan) =>
   plan.unknownHomeService !== undefined
     ? Console.log(
-        `A T3 Code service definition was found, but its T3 home could not be determined, so it was not removed. Check ${plan.unknownHomeService}.`,
+        `An L7 Code service definition was found, but its L7 home could not be determined, so it was not removed. Check ${plan.unknownHomeService}.`,
       )
     : plan.otherHomeService === undefined
       ? Effect.void
       : Console.log(
-          `The T3 Code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
+          `The L7 Code service serves ${plan.otherHomeService}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(plan.otherHomeService)}\` to remove it.`,
         );
 
 const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
@@ -278,10 +291,10 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   const plan = yield* planUninstall({ baseDir: input.baseDir });
 
   if (!plan.service && plan.launchers.length === 0 && plan.runtimeDir === undefined) {
-    yield* Console.log(`Nothing to remove: t3 is not installed for ${input.baseDir}.`);
+    yield* Console.log(`Nothing to remove: l7 is not installed for ${input.baseDir}.`);
     if (!(yield* HostProcess.IsExecutable)) {
       yield* Console.log(
-        "  This t3 runs from a Node script, so it was installed by npm or built from source. Remove it the same way (`npm uninstall -g t3`, or delete the checkout).",
+        "  This l7 runs from a Node script, so it was installed by npm or built from source. Remove it the same way or delete the checkout.",
       );
     }
     yield* logLeftService(plan);
@@ -306,7 +319,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
       });
     }
     const confirmed = yield* Prompt.run(
-      Prompt.Confirm({ message: "Remove t3 from this machine?", initial: false }),
+      Prompt.Confirm({ message: "Remove l7 from this machine?", initial: false }),
     ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
     if (!confirmed) {
       yield* Console.log("Left as is.");
@@ -316,7 +329,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
 
   // The prompt can wait a long time; keep a service or launcher that changed hands meanwhile.
   if (plan.service && (yield* service.status).otherBaseDir !== undefined) {
-    yield* Console.log("Left the background service: it now serves another T3 home.");
+    yield* Console.log("Left the background service: it now serves another L7 home.");
   } else if (plan.service) {
     yield* service.uninstall;
     yield* Console.log("Removed the background service.");
@@ -327,7 +340,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   );
   for (const launcher of plan.launchers) {
     if (!owned.includes(launcher)) {
-      yield* Console.log(`Left ${launcher}: it no longer runs this t3.`);
+      yield* Console.log(`Left ${launcher}: it no longer runs this l7.`);
       continue;
     }
     yield* fs.remove(launcher, { force: true }).pipe(
@@ -353,7 +366,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
       yield* awaitDetachedSpawn(() => spawnWindowsRemoval(environment, runtimeDir)).pipe(
         Effect.mapError(notScheduled),
       );
-      yield* Console.log(`${runtimeDir} will be removed once t3 exits.`);
+      yield* Console.log(`${runtimeDir} will be removed once l7 exits.`);
     } else {
       yield* fs
         .remove(plan.runtimeDir, { recursive: true, force: true })
@@ -367,6 +380,6 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     }
   }
   yield* Console.log("");
-  yield* Console.log("t3 is uninstalled. Thanks for trying T3 Code.");
+  yield* Console.log("l7 is uninstalled. Thanks for trying L7 Code.");
   yield* logLeftService(plan);
 });

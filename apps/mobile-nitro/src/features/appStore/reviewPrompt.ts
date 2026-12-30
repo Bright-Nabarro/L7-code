@@ -1,16 +1,8 @@
 import { createReviewPrompt } from "@t3tools/client-runtime/app-store";
 
-import { t3Platform } from "../../platform/native.ts";
-import {
-  preferencesLoadedAtom,
-  readPreferences,
-  savePreferences,
-} from "../../state/preferences.ts";
-import { appAtomRegistry } from "../../state/registry.ts";
-
+// L7 distributes Android APKs via GitHub Releases rather than App Store or Google Play.
 export const reviewPrompt = createReviewPrompt({
-  load: () =>
-    appAtomRegistry.get(preferencesLoadedAtom) ? readPreferences().reviewPrompt : undefined,
-  save: (history) => void savePreferences({ reviewPrompt: history }),
-  requestReview: () => t3Platform().requestReview(),
+  load: () => undefined,
+  save: () => undefined,
+  requestReview: () => Promise.resolve(),
 });

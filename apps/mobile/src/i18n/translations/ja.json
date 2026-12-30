@@ -1249,7 +1249,6 @@
   "8e6c40ede6a0d64d": ["NitroUI で構築された Android 版 ", ["product"], "。他のクライアントと ", ["package"], " を共有しています。"],
   "32aa10fee0fdcaeb": ["NitroUI で構築された iOS 版 ", ["product"], "。他のクライアントと ", ["package"], " を共有しています。"],
   "32f50e2de26da758": "バージョン",
-  "3375e0b082bbf09f": "T3 Codeを評価",
   "400a0f9306c4cf67": "レンダラー",
   "f9ae912f12bead13": "JavaScript エンジン",
   "b6d8055f0ebe5dbc": "クライアントストレージ",
@@ -3410,6 +3409,10 @@
   "d3a26798256de86d": [["count", "plural", { "other": [["count"], " 件の HTML ページをレンダリングしようとしました"] }]],
   "2fdb19ea67ff5c1b": [["count", "plural", { "other": [["count"], " 件のメッセージを送信しました"] }]],
   "d614e1263207ab30": [["count", "plural", { "other": [["count"], " 件のメッセージを送信しようとしました"] }]],
+  "d592ff948cff49c4": [["count", "plural", { "one": ["Wrote ", ["count"], " L7 feedback report"], "other": ["Wrote ", ["count"], " L7 feedback reports"] }]],
+  "4b5a2dcb9ff684ec": [["count", "plural", { "one": ["Tried to write ", ["count"], " L7 feedback report"], "other": ["Tried to write ", ["count"], " L7 feedback reports"] }]],
+  "2d545c3444ef976b": [["count", "plural", { "one": ["Searched L7 tools ", ["count"], " time"], "other": ["Searched L7 tools ", ["count"], " times"] }]],
+  "12e549d09a7d4f97": [["count", "plural", { "one": ["Tried to search L7 tools ", ["count"], " time"], "other": ["Tried to search L7 tools ", ["count"], " times"] }]],
   "8c1d2bab52241228": [["count", "plural", { "other": ["スレッドを ", ["count"], " 回一覧表示しました"] }]],
   "5939640a1b139c05": [["count", "plural", { "other": ["スレッドを ", ["count"], " 回一覧表示しようとしました"] }]],
   "231ec63090e5651e": [["count", "plural", { "other": ["タスクの状態を ", ["count"], " 回確認しました"] }]],
@@ -4097,17 +4100,7 @@
   "94a4108f41bb9fa7": ["t3@", ["version"], " の更新はロールバックされました。"],
   "b0e78051d0f50f7d": ["t3@", ["version"], " の更新に失敗しました。"],
   "271334d88b8554f9": "サーバーの更新に失敗しました。",
-  "65a0c52354e19a48": [
-    "この ",
-    ["build", "select", { "nightly": "Nightly", "other": "安定版" }],
-    " ビルドは ",
-    ["saved", "select", { "nightly": "Nightly", "other": "安定版" }],
-    " トラックから単独では更新できません。更新トラックを ",
-    ["build", "select", { "nightly": "Nightly", "other": "安定版" }],
-    " に戻すか、更新トラックの横にある「レビュー」を使って ",
-    ["saved", "select", { "nightly": "Nightly", "other": "安定版" }],
-    " への切り替えを再試行してください。"
-  ],
+  "657901f5c49fe5bb": ["This ", ["build", "select", { "nightly": "Nightly", "other": "Stable" }], " build can't update from the ", ["saved", "select", { "nightly": "Nightly", "other": "Stable" }], " track on its own. Install a matching release from GitHub Releases."],
   "bea831d808c58a30": "サーバーの更新に失敗しました：",
   "806f44c2bf6a1aa6": "T3 Code ツール",
   "4794fd5ae2302a97": ["常に許可：", ["count"], " 件"],
@@ -4616,22 +4609,12 @@
     ]
   ],
   "ff6c7578d7672602": [["status", "select", { "completed": "シークレットを求めました", "declined": "シークレットの要求は拒否されました", "failed": "シークレットを求められませんでした", "inProgress": "シークレットを求めています", "other": "シークレットを求めています", "stopped": "シークレットの要求を中止しました" }]],
-  "f07ed192005ff2e7": [["status", "select", { "completed": "T3 スレッドを作成しました", "declined": "T3 スレッドの作成は拒否されました", "failed": "T3 スレッドを作成できませんでした", "inProgress": "T3 スレッドを作成しています", "other": "T3 スレッドを作成しています", "stopped": "T3 スレッドの作成を中止しました" }]],
-  "8cba2374c6af2325": [["status", "select", { "completed": "T3 スレッドを開始しました", "declined": "T3 スレッドの開始は拒否されました", "failed": "T3 スレッドを開始できませんでした", "inProgress": "T3 スレッドを開始しています", "other": "T3 スレッドを開始しています", "stopped": "T3 スレッドの開始を中止しました" }]],
-  "7143e444132a8d5a": [
-    [
-      "status",
-      "select",
-      { "completed": "T3 スレッドを一覧表示しました", "declined": "T3 スレッドの一覧表示は拒否されました", "failed": "T3 スレッドを一覧表示できませんでした", "inProgress": "T3 スレッドを一覧表示しています", "other": "T3 スレッドを一覧表示しています", "stopped": "T3 スレッドの一覧表示を中止しました" }
-    ]
-  ],
-  "9361a5a94ab1a281": [
-    ["status", "select", { "completed": "T3 スレッドを読み取りました", "declined": "T3 スレッドの読み取りは拒否されました", "failed": "T3 スレッドを読み取れませんでした", "inProgress": "T3 スレッドを読み取っています", "other": "T3 スレッドを読み取っています", "stopped": "T3 スレッドの読み取りを中止しました" }]
-  ],
-  "6a0a61799496d235": [
-    ["status", "select", { "completed": "T3 スレッドに送信しました", "declined": "T3 スレッドへの送信は拒否されました", "failed": "T3 スレッドに送信できませんでした", "inProgress": "T3 スレッドに送信しています", "other": "T3 スレッドに送信しています", "stopped": "T3 スレッドへの送信を中止しました" }]
-  ],
-  "3632732db1ce1416": [["status", "select", { "completed": "T3 スレッドを待機しました", "declined": "T3 スレッドの待機は拒否されました", "failed": "T3 スレッドを待機できませんでした", "inProgress": "T3 スレッドを待っています", "other": "T3 スレッドを待っています", "stopped": "T3 スレッドの待機を中止しました" }]],
+  "784a9df29c0da0fb": [["status", "select", { "completed": "Created L7 threads", "declined": "Declined to create L7 threads", "failed": "Failed to create L7 threads", "inProgress": "Creating L7 threads", "other": "Creating L7 threads", "stopped": "Stopped creating L7 threads" }]],
+  "7e8a6907581fecb1": [["status", "select", { "completed": "Started an L7 thread", "declined": "Declined to start an L7 thread", "failed": "Failed to start an L7 thread", "inProgress": "Starting an L7 thread", "other": "Starting an L7 thread", "stopped": "Stopped starting an L7 thread" }]],
+  "5b312e4866137e18": [["status", "select", { "completed": "Listed L7 threads", "declined": "Declined to list L7 threads", "failed": "Failed to list L7 threads", "inProgress": "Listing L7 threads", "other": "Listing L7 threads", "stopped": "Stopped listing L7 threads" }]],
+  "2c15518e3fc05c84": [["status", "select", { "completed": "Read an L7 thread", "declined": "Declined to read an L7 thread", "failed": "Failed to read an L7 thread", "inProgress": "Reading an L7 thread", "other": "Reading an L7 thread", "stopped": "Stopped reading an L7 thread" }]],
+  "6803c5c5ef2014a0": [["status", "select", { "completed": "Sent to an L7 thread", "declined": "Declined to send to an L7 thread", "failed": "Failed to send to an L7 thread", "inProgress": "Sending to an L7 thread", "other": "Sending to an L7 thread", "stopped": "Stopped sending to an L7 thread" }]],
+  "eeebb3a39e30a502": [["status", "select", { "completed": "Waited for an L7 thread", "declined": "Declined to wait for an L7 thread", "failed": "Failed to wait for an L7 thread", "inProgress": "Waiting for an L7 thread", "other": "Waiting for an L7 thread", "stopped": "Stopped waiting for an L7 thread" }]],
   "f4dc2a76137673b2": [
     ["status", "select", { "completed": "ワークフローの停止をリクエストしました", "declined": "ワークフローの停止は拒否されました", "failed": "ワークフローを停止できませんでした", "inProgress": "ワークフローを停止しています", "other": "ワークフローを停止しています", "stopped": "ワークフローの停止を中止しました" }]
   ],
@@ -4649,8 +4632,8 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
-    ["status", "select", { "completed": "T3 スレッドの中断をリクエストしました", "declined": "T3 スレッドの中断は拒否されました", "failed": "T3 スレッドを中断できませんでした", "inProgress": "T3 スレッドを中断しています", "other": "T3 スレッドを中断しています", "stopped": "T3 スレッドの中断を中止しました" }]
+  "0a1309e4b89f282b": [
+    ["status", "select", { "completed": "Requested an interrupt of an L7 thread", "declined": "Declined to interrupt an L7 thread", "failed": "Failed to interrupt an L7 thread", "inProgress": "Interrupting an L7 thread", "other": "Interrupting an L7 thread", "stopped": "Stopped interrupting an L7 thread" }]
   ],
   "71f02ff85485981b": [
     [
@@ -5173,19 +5156,8 @@
     ]
   ],
   "cf89376931edc8a4": [["status", "select", { "completed": "スレッドを整理しました", "declined": "スレッドの整理は拒否されました", "failed": "スレッドを整理できませんでした", "inProgress": "スレッドを整理しています", "other": "スレッドを整理しています", "stopped": "スレッドの整理を中止しました" }]],
-  "8b317df13b514c87": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "T3 スレッドのメタデータを更新しました",
-        "declined": "T3 スレッドのメタデータの更新は拒否されました",
-        "failed": "T3 スレッドのメタデータを更新できませんでした",
-        "inProgress": "T3 スレッドのメタデータを更新しています",
-        "other": "T3 スレッドのメタデータを更新しています",
-        "stopped": "T3 スレッドのメタデータの更新を中止しました"
-      }
-    ]
+  "337f15023415c2af": [
+    ["status", "select", { "completed": "Updated L7 thread metadata", "declined": "Declined to update L7 thread metadata", "failed": "Failed to update L7 thread metadata", "inProgress": "Updating L7 thread metadata", "other": "Updating L7 thread metadata", "stopped": "Stopped updating L7 thread metadata" }]
   ],
   "4324218013bcca9f": [
     [
@@ -5345,6 +5317,8 @@
     ]
   ],
   "cee760b7b971a842": [["status", "select", { "completed": "メッセージを送信しました", "declined": "メッセージの送信は拒否されました", "failed": "メッセージを送信できませんでした", "inProgress": "メッセージを送信しています", "other": "メッセージを送信しています", "stopped": "メッセージの送信を中止しました" }]],
+  "64615f6ff80897a0": [["status", "select", { "completed": "Wrote L7 feedback", "declined": "Declined to write L7 feedback", "failed": "Failed to write L7 feedback", "inProgress": "Writing L7 feedback", "other": "Writing L7 feedback", "stopped": "Stopped writing L7 feedback" }]],
+  "6bfac7e070cccd54": [["status", "select", { "completed": "Searched L7 tools", "declined": "Declined to search L7 tools", "failed": "Failed to search L7 tools", "inProgress": "Searching L7 tools", "other": "Searching L7 tools", "stopped": "Stopped searching L7 tools" }]],
   "e9425ec49c42b470": "思考",
   "547f96861c267f10": "ファイルを読み取りました",
   "7e2c9d593ebbeb07": [["path"], " 他 ", ["count"], " 件"],
@@ -5543,15 +5517,15 @@
   "40c8e225eed10ca7": "スケジュールタスクを更新",
   "0e50139ae52e8574": "スケジュールタスクを削除",
   "426e688beafeafb5": "シークレットを求める",
-  "65c6ae1b8c479bd9": "T3 スレッドを作成",
-  "0bf893cf81f4d690": "T3 スレッドを開始",
-  "991645bf3b64de7e": "T3 スレッドを一覧表示",
-  "fd3ad10da61be23e": "T3 スレッドを読み取る",
-  "a4ec28193a956093": "T3 スレッドに送信",
-  "aff5dac41c1f2c66": "T3 スレッドを待機",
+  "385f047042e37825": "Create L7 threads",
+  "801ebd9776eab648": "Start an L7 thread",
+  "798fff485330447c": "List L7 threads",
+  "2219a16a953e5271": "Read an L7 thread",
+  "b76ac664ebb0816f": "Send to an L7 thread",
+  "0187e892faa1a94c": "Wait for an L7 thread",
   "6c0f36e93d8e8707": "ワークフローを停止",
   "ad9eee7524568002": "バックグラウンドの待機を更新",
-  "19b48fcc52328f1a": "T3 スレッドを中断",
+  "735e249a869144af": "Interrupt an L7 thread",
   "c2df5bdda884d8bc": "スレッドを Git ワークツリーに引き継ぐ",
   "d27ed5407327d529": "スレッドのワークツリーの状態を取得",
   "fc504215ae399b8d": "プレビューブラウザーの状態を取得",
@@ -5598,7 +5572,7 @@
   "b8f026420851a65e": "スレッドの内容を検索",
   "5f92fd5ae0997594": "スレッドの移動を読み取る",
   "51dba0dc3fafe4af": "スレッドを整理",
-  "aabc7679b1936396": "T3 スレッドのメタデータを更新",
+  "03ed063714c824cd": "Update L7 thread metadata",
   "bfe15d7f26aa7012": "ワークスペースのブランチを一覧表示",
   "509b376752a0aaac": "プレビュータブを一覧表示",
   "289a225a6b746ff3": "プレビュータブを閉じる",
@@ -6596,6 +6570,7 @@
   "8108b43f25cfe8f1": "カスタムモデルは常に選択メニューに表示されます",
   "4072ed310308636f": ["サインインページでコード ", { "i": 1, "v": "v" }, " を入力してください。"],
   "b10ae6065e6c2f3f": "このプラットフォームでは利用できません",
+  "dd524707e2b3ab50": "L7 Connect",
   "2c4a1f91841daf05": "1 つのスレッド、同じ会話",
   "f6073c3a3b8a7b7a": "1 つのスレッド、新しいセッション",
   "767c5d67fe1a1da5": [["label"], "、", ["value"]],
@@ -7460,6 +7435,15 @@
   "53d86c6c1d6bd54c": "マシンにこのコードが表示されている場合のみ追加してください。",
   "ed5a32eddd489a9d": "マシンの接続を待っています",
   "60886391b6fa0380": "このリクエストのキーが一致しません。拒否してください。",
+  "d5ee6282b10b639f": "username",
+  "557ead7700d4205f": "Signing in…",
+  "f4652520b2ba9b4e": "L7 Connect",
+  "19991949a0368b88": "Sign in to your self-hosted L7 Connect server to access your online computers.",
+  "e5488a0b908ed876": "Server URL",
+  "6498bf7f6fb1554a": "Username",
+  "81f4dd9973774d67": "Password",
+  "900797712f58f0b4": "Server URL must be a valid https:// URL.",
+  "3a58fd180113683a": "Could not sign in to L7 Connect.",
   "305873990baf4738": "サイドバーのスレッドをプロジェクトフォルダーにまとめます。ピン留めしたスレッドは上部に残り、スヌーズ中と対応済みはフォルダーの下に表示されます。",
   "76d55f86413808ad": "グループの色を背景に表示",
   "36cb362e5532a52c": "シンプルなサイドバーをオフにする",
@@ -7772,18 +7756,6 @@
   "3b2d9ef9d4799c03": "スレッドを開くとき",
   "a4b4399b75cd2179": "末尾に移動する代わりに、最後に送ったメッセージを上部に表示し、その下に返信を表示します。",
   "b7a6a8d6c37949f6": [["name"], " を別のマシンに移動"],
-  "d181b3bad4079daa": [["count", "plural", { "other": [["count"], " 件の T3 フィードバックを作成しました"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "other": [["count"], " 件の T3 フィードバックの作成を試みました"] }]],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      { "completed": "T3 フィードバックを作成しました", "declined": "T3 フィードバックの作成は拒否されました", "failed": "T3 フィードバックを作成できませんでした", "inProgress": "T3 フィードバックを作成しています", "other": "T3 フィードバックを作成しています", "stopped": "T3 フィードバックの作成を中止しました" }
-    ]
-  ],
-  "7691b8f075264bbf": [["count", "plural", { "other": ["T3 ツールを ", ["count"], " 回検索しました"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "other": ["T3 ツールの検索を ", ["count"], " 回試みました"] }]],
-  "0bbbf11cb77ddc50": [["status", "select", { "completed": "T3 ツールを検索しました", "declined": "T3 ツールの検索は拒否されました", "failed": "T3 ツールを検索できませんでした", "inProgress": "T3 ツールを検索しています", "other": "T3 ツールを検索しています", "stopped": "T3 ツールの検索を中止しました" }]],
   "5743338afcf5b9ca": "T3 Code でエージェントにウィジェットの作成を依頼してください",
   "16c8e9fab922a117": "このウィジェットは削除されました",
   "78ec8705c8d14b46": "更新: {time}",

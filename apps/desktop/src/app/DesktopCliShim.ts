@@ -10,7 +10,22 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 // AppImage mounts change each run; the launcher must mount the image itself.
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
-export const MARKER = "Written by T3 Code: runs the desktop app's bundled t3 CLI.";
+export const MARKER = "Written by L7 Code: runs the desktop app's bundled l7 CLI.";
+export const LEGACY_MARKER = "Written by T3 Code: runs the desktop app's bundled t3 CLI.";
+
+/** Distinguishes legacy L7 Code shims (which set L7CODE_HOME) from upstream T3 Code shims (T3CODE_HOME). */
+export const isLegacyL7CliShim = (content: string) =>
+  content.includes(LEGACY_MARKER) &&
+  (content.includes('if not defined L7CODE_HOME set "L7CODE_HOME=') ||
+    content.includes('export L7CODE_HOME="${L7CODE_HOME:-$home}"'));
+
+export const isManagedCliShim = (content: string) =>
+  content.includes(MARKER) || isLegacyL7CliShim(content);
+
+export const knownLegacyLinkLocations = (home: string, platform: NodeJS.Platform) =>
+  platform === "darwin"
+    ? [`${home}/.local/bin`, `${home}/bin`, "/opt/homebrew/bin", "/usr/local/bin"]
+    : [`${home}/.local/bin`, `${home}/bin`];
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 
@@ -19,7 +34,7 @@ const shellWord = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
 const cmdText = (value: string) => value.replaceAll("%", "%%");
 const cmdWord = (value: string) => `"${cmdText(value)}"`;
 
-const MOVED = "T3 Code has moved or been removed. Open the app once to update this command.";
+const MOVED = "L7 Code has moved or been removed. Open the app once to update this command.";
 
 export type CliShimTarget =
   | { readonly kind: "appimage"; readonly appImage: string; readonly executableName: string }
@@ -164,6 +179,13 @@ export const launcherPath = (environment: DesktopEnvironment.DesktopEnvironment[
   environment.path.join(
     environment.baseDir,
     "bin",
+    environment.platform === "win32" ? "l7.cmd" : "l7",
+  );
+
+export const legacyLauncherPath = (environment: DesktopEnvironment.DesktopEnvironment["Service"]) =>
+  environment.path.join(
+    environment.baseDir,
+    "bin",
     environment.platform === "win32" ? "t3.cmd" : "t3",
   );
 
@@ -174,6 +196,7 @@ export const install = Effect.gen(function* () {
   const path = environment.path;
   const windows = environment.platform === "win32";
   const shimPath = launcherPath(environment);
+  const legacyPath = legacyLauncherPath(environment);
   const entry = path.join(environment.serverRoot, SERVER_ENTRY);
   const target: CliShimTarget = windows
     ? { kind: "windows", executable: process.execPath, entry }
@@ -189,8 +212,8 @@ export const install = Effect.gen(function* () {
 
   return yield* Effect.gen(function* () {
     const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);
-    if (Option.isSome(existing) && !existing.value.includes(MARKER)) {
-      yield* logWarning("leaving a t3 launcher the app did not write", { shimPath });
+    if (Option.isSome(existing) && !isManagedCliShim(existing.value)) {
+      yield* logWarning("leaving an l7 launcher the app did not write", { shimPath });
       return Option.none<string>();
     }
     if (Option.getOrUndefined(existing) !== content) {
@@ -199,12 +222,28 @@ export const install = Effect.gen(function* () {
       const staging = `${shimPath}.${process.pid}.${yield* Random.nextIntBetween(0, 0xffffff)}.tmp`;
       yield* fs.writeFileString(staging, content, { mode: 0o755 });
       yield* fs.rename(staging, shimPath);
-      yield* logInfo("installed t3 launcher", { shimPath });
+      yield* logInfo("installed l7 launcher", { shimPath });
+    }
+    const legacyExisting = yield* fs.readFileString(legacyPath).pipe(Effect.option);
+    if (Option.isSome(legacyExisting) && isLegacyL7CliShim(legacyExisting.value)) {
+      if (!windows) {
+        for (const directory of knownLegacyLinkLocations(
+          environment.homeDirectory,
+          environment.platform,
+        )) {
+          const legacyLink = path.join(directory, "t3");
+          const target = yield* fs.readLink(legacyLink).pipe(Effect.option);
+          if (Option.getOrUndefined(target) === legacyPath) {
+            yield* fs.remove(legacyLink).pipe(Effect.ignore);
+          }
+        }
+      }
+      yield* fs.remove(legacyPath).pipe(Effect.ignore);
     }
     return Option.some(shimPath);
   }).pipe(
     Effect.catchCause((cause) =>
-      logWarning("could not install t3 launcher", { shimPath, cause: Cause.pretty(cause) }).pipe(
+      logWarning("could not install l7 launcher", { shimPath, cause: Cause.pretty(cause) }).pipe(
         Effect.as(Option.none<string>()),
       ),
     ),

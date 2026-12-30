@@ -1235,7 +1235,6 @@
   "8e6c40ede6a0d64d": [["product"], " para Android, feito com NitroUI. Compartilha ", ["package"], " com os outros clientes."],
   "32aa10fee0fdcaeb": [["product"], " para iOS, feito com NitroUI. Compartilha ", ["package"], " com os outros clientes."],
   "32f50e2de26da758": "Versão",
-  "3375e0b082bbf09f": "Avaliar o T3 Code",
   "400a0f9306c4cf67": "Renderizador",
   "f9ae912f12bead13": "Motor JavaScript",
   "b6d8055f0ebe5dbc": "Armazenamento do cliente",
@@ -3397,6 +3396,10 @@
   "d3a26798256de86d": [["count", "plural", { "one": ["Tentou renderizar ", ["count"], " página HTML"], "other": ["Tentou renderizar ", ["count"], " páginas HTML"] }]],
   "2fdb19ea67ff5c1b": [["count", "plural", { "one": ["Enviou ", ["count"], " mensagem"], "other": ["Enviou ", ["count"], " mensagens"] }]],
   "d614e1263207ab30": [["count", "plural", { "one": ["Tentou enviar ", ["count"], " mensagem"], "other": ["Tentou enviar ", ["count"], " mensagens"] }]],
+  "d592ff948cff49c4": [["count", "plural", { "one": ["Wrote ", ["count"], " L7 feedback report"], "other": ["Wrote ", ["count"], " L7 feedback reports"] }]],
+  "4b5a2dcb9ff684ec": [["count", "plural", { "one": ["Tried to write ", ["count"], " L7 feedback report"], "other": ["Tried to write ", ["count"], " L7 feedback reports"] }]],
+  "2d545c3444ef976b": [["count", "plural", { "one": ["Searched L7 tools ", ["count"], " time"], "other": ["Searched L7 tools ", ["count"], " times"] }]],
+  "12e549d09a7d4f97": [["count", "plural", { "one": ["Tried to search L7 tools ", ["count"], " time"], "other": ["Tried to search L7 tools ", ["count"], " times"] }]],
   "8c1d2bab52241228": [["count", "plural", { "one": ["Listou as threads ", ["count"], " vez"], "other": ["Listou as threads ", ["count"], " vezes"] }]],
   "5939640a1b139c05": [["count", "plural", { "one": ["Tentou listar as threads ", ["count"], " vez"], "other": ["Tentou listar as threads ", ["count"], " vezes"] }]],
   "231ec63090e5651e": [["count", "plural", { "one": ["Verificou o status de tarefas ", ["count"], " vez"], "other": ["Verificou o status de tarefas ", ["count"], " vezes"] }]],
@@ -4129,17 +4132,7 @@
   "94a4108f41bb9fa7": ["A atualização t3@", ["version"], " foi revertida."],
   "b0e78051d0f50f7d": ["A atualização t3@", ["version"], " falhou."],
   "271334d88b8554f9": "Falha ao atualizar o servidor.",
-  "65a0c52354e19a48": [
-    "Esta build ",
-    ["build", "select", { "nightly": "Nightly", "other": "Estável" }],
-    " não consegue se atualizar sozinha pelo canal ",
-    ["saved", "select", { "nightly": "Nightly", "other": "Estável" }],
-    ". Volte o canal de atualização para ",
-    ["build", "select", { "nightly": "Nightly", "other": "Estável" }],
-    " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ",
-    ["saved", "select", { "nightly": "Nightly", "other": "Estável" }],
-    "."
-  ],
+  "657901f5c49fe5bb": ["This ", ["build", "select", { "nightly": "Nightly", "other": "Stable" }], " build can't update from the ", ["saved", "select", { "nightly": "Nightly", "other": "Stable" }], " track on its own. Install a matching release from GitHub Releases."],
   "bea831d808c58a30": "Falha ao atualizar o servidor:",
   "806f44c2bf6a1aa6": "Ferramentas do T3 Code",
   "4794fd5ae2302a97": ["Sempre permitidas: ", ["count"]],
@@ -4578,22 +4571,12 @@
     ]
   ],
   "ff6c7578d7672602": [["status", "select", { "completed": "Pediu um segredo", "declined": "Recusou-se a pedir um segredo", "failed": "Falha ao pedir um segredo", "inProgress": "Pedindo um segredo", "other": "Pedindo um segredo", "stopped": "Parou de pedir um segredo" }]],
-  "f07ed192005ff2e7": [["status", "select", { "completed": "Criou threads do T3", "declined": "Recusou-se a criar threads do T3", "failed": "Falha ao criar threads do T3", "inProgress": "Criando threads do T3", "other": "Criando threads do T3", "stopped": "Parou de criar threads do T3" }]],
-  "8cba2374c6af2325": [
-    ["status", "select", { "completed": "Iniciou uma thread do T3", "declined": "Recusou-se a iniciar uma thread do T3", "failed": "Falha ao iniciar uma thread do T3", "inProgress": "Iniciando uma thread do T3", "other": "Iniciando uma thread do T3", "stopped": "Parou de iniciar uma thread do T3" }]
-  ],
-  "7143e444132a8d5a": [["status", "select", { "completed": "Listou threads do T3", "declined": "Recusou-se a listar threads do T3", "failed": "Falha ao listar threads do T3", "inProgress": "Listando threads do T3", "other": "Listando threads do T3", "stopped": "Parou de listar threads do T3" }]],
-  "9361a5a94ab1a281": [["status", "select", { "completed": "Leu uma thread do T3", "declined": "Recusou-se a ler uma thread do T3", "failed": "Falha ao ler uma thread do T3", "inProgress": "Lendo uma thread do T3", "other": "Lendo uma thread do T3", "stopped": "Parou de ler uma thread do T3" }]],
-  "6a0a61799496d235": [
-    [
-      "status",
-      "select",
-      { "completed": "Enviou para uma thread do T3", "declined": "Recusou-se a enviar para uma thread do T3", "failed": "Falha ao enviar para uma thread do T3", "inProgress": "Enviando para uma thread do T3", "other": "Enviando para uma thread do T3", "stopped": "Parou de enviar para uma thread do T3" }
-    ]
-  ],
-  "3632732db1ce1416": [
-    ["status", "select", { "completed": "Aguardou uma thread do T3", "declined": "Recusou-se a aguardar uma thread do T3", "failed": "Falha ao aguardar uma thread do T3", "inProgress": "Aguardando uma thread do T3", "other": "Aguardando uma thread do T3", "stopped": "Parou de aguardar uma thread do T3" }]
-  ],
+  "784a9df29c0da0fb": [["status", "select", { "completed": "Created L7 threads", "declined": "Declined to create L7 threads", "failed": "Failed to create L7 threads", "inProgress": "Creating L7 threads", "other": "Creating L7 threads", "stopped": "Stopped creating L7 threads" }]],
+  "7e8a6907581fecb1": [["status", "select", { "completed": "Started an L7 thread", "declined": "Declined to start an L7 thread", "failed": "Failed to start an L7 thread", "inProgress": "Starting an L7 thread", "other": "Starting an L7 thread", "stopped": "Stopped starting an L7 thread" }]],
+  "5b312e4866137e18": [["status", "select", { "completed": "Listed L7 threads", "declined": "Declined to list L7 threads", "failed": "Failed to list L7 threads", "inProgress": "Listing L7 threads", "other": "Listing L7 threads", "stopped": "Stopped listing L7 threads" }]],
+  "2c15518e3fc05c84": [["status", "select", { "completed": "Read an L7 thread", "declined": "Declined to read an L7 thread", "failed": "Failed to read an L7 thread", "inProgress": "Reading an L7 thread", "other": "Reading an L7 thread", "stopped": "Stopped reading an L7 thread" }]],
+  "6803c5c5ef2014a0": [["status", "select", { "completed": "Sent to an L7 thread", "declined": "Declined to send to an L7 thread", "failed": "Failed to send to an L7 thread", "inProgress": "Sending to an L7 thread", "other": "Sending to an L7 thread", "stopped": "Stopped sending to an L7 thread" }]],
+  "eeebb3a39e30a502": [["status", "select", { "completed": "Waited for an L7 thread", "declined": "Declined to wait for an L7 thread", "failed": "Failed to wait for an L7 thread", "inProgress": "Waiting for an L7 thread", "other": "Waiting for an L7 thread", "stopped": "Stopped waiting for an L7 thread" }]],
   "f4dc2a76137673b2": [["status", "select", { "completed": "Pediu a parada de um workflow", "declined": "Recusou-se a parar um workflow", "failed": "Falha ao parar um workflow", "inProgress": "Parando um workflow", "other": "Parando um workflow", "stopped": "Desistiu de parar um workflow" }]],
   "9570b80e9d58c1e2": [
     [
@@ -4609,12 +4592,8 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
-    [
-      "status",
-      "select",
-      { "completed": "Pediu a interrupção de uma thread do T3", "declined": "Recusou-se a interromper uma thread do T3", "failed": "Falha ao interromper uma thread do T3", "inProgress": "Interrompendo uma thread do T3", "other": "Interrompendo uma thread do T3", "stopped": "Parou de interromper uma thread do T3" }
-    ]
+  "0a1309e4b89f282b": [
+    ["status", "select", { "completed": "Requested an interrupt of an L7 thread", "declined": "Declined to interrupt an L7 thread", "failed": "Failed to interrupt an L7 thread", "inProgress": "Interrupting an L7 thread", "other": "Interrupting an L7 thread", "stopped": "Stopped interrupting an L7 thread" }]
   ],
   "71f02ff85485981b": [
     [
@@ -5093,19 +5072,8 @@
     ]
   ],
   "cf89376931edc8a4": [["status", "select", { "completed": "Organizou uma thread", "declined": "Recusou-se a organizar uma thread", "failed": "Falha ao organizar uma thread", "inProgress": "Organizando uma thread", "other": "Organizando uma thread", "stopped": "Parou de organizar uma thread" }]],
-  "8b317df13b514c87": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Atualizou os metadados da thread do T3",
-        "declined": "Recusou-se a atualizar os metadados da thread do T3",
-        "failed": "Falha ao atualizar os metadados da thread do T3",
-        "inProgress": "Atualizando os metadados da thread do T3",
-        "other": "Atualizando os metadados da thread do T3",
-        "stopped": "Parou de atualizar os metadados da thread do T3"
-      }
-    ]
+  "337f15023415c2af": [
+    ["status", "select", { "completed": "Updated L7 thread metadata", "declined": "Declined to update L7 thread metadata", "failed": "Failed to update L7 thread metadata", "inProgress": "Updating L7 thread metadata", "other": "Updating L7 thread metadata", "stopped": "Stopped updating L7 thread metadata" }]
   ],
   "4324218013bcca9f": [
     [
@@ -5255,6 +5223,8 @@
     ["status", "select", { "completed": "Renderizou uma página HTML", "declined": "Recusou-se a renderizar uma página HTML", "failed": "Falha ao renderizar uma página HTML", "inProgress": "Renderizando uma página HTML", "other": "Renderizando uma página HTML", "stopped": "Parou de renderizar uma página HTML" }]
   ],
   "cee760b7b971a842": [["status", "select", { "completed": "Enviou uma mensagem", "declined": "Recusou-se a enviar uma mensagem", "failed": "Falha ao enviar uma mensagem", "inProgress": "Enviando uma mensagem", "other": "Enviando uma mensagem", "stopped": "Parou de enviar uma mensagem" }]],
+  "64615f6ff80897a0": [["status", "select", { "completed": "Wrote L7 feedback", "declined": "Declined to write L7 feedback", "failed": "Failed to write L7 feedback", "inProgress": "Writing L7 feedback", "other": "Writing L7 feedback", "stopped": "Stopped writing L7 feedback" }]],
+  "6bfac7e070cccd54": [["status", "select", { "completed": "Searched L7 tools", "declined": "Declined to search L7 tools", "failed": "Failed to search L7 tools", "inProgress": "Searching L7 tools", "other": "Searching L7 tools", "stopped": "Stopped searching L7 tools" }]],
   "e9425ec49c42b470": "Raciocínio",
   "547f96861c267f10": "Leu o arquivo",
   "7e2c9d593ebbeb07": [["path"], " e mais ", ["count"]],
@@ -5453,15 +5423,15 @@
   "40c8e225eed10ca7": "Atualizar uma tarefa agendada",
   "0e50139ae52e8574": "Excluir uma tarefa agendada",
   "426e688beafeafb5": "Pedir um segredo",
-  "65c6ae1b8c479bd9": "Criar threads do T3",
-  "0bf893cf81f4d690": "Iniciar uma thread do T3",
-  "991645bf3b64de7e": "Listar threads do T3",
-  "fd3ad10da61be23e": "Ler uma thread do T3",
-  "a4ec28193a956093": "Enviar para uma thread do T3",
-  "aff5dac41c1f2c66": "Aguardar uma thread do T3",
+  "385f047042e37825": "Create L7 threads",
+  "801ebd9776eab648": "Start an L7 thread",
+  "798fff485330447c": "List L7 threads",
+  "2219a16a953e5271": "Read an L7 thread",
+  "b76ac664ebb0816f": "Send to an L7 thread",
+  "0187e892faa1a94c": "Wait for an L7 thread",
   "6c0f36e93d8e8707": "Parar um workflow",
   "ad9eee7524568002": "Atualizar esperas em segundo plano",
-  "19b48fcc52328f1a": "Interromper uma thread do T3",
+  "735e249a869144af": "Interrupt an L7 thread",
   "c2df5bdda884d8bc": "Transferir a thread para um worktree do git",
   "d27ed5407327d529": "Obter o status do worktree da thread",
   "fc504215ae399b8d": "Obter o status do navegador de pré-visualização",
@@ -5508,7 +5478,7 @@
   "b8f026420851a65e": "Pesquisar o conteúdo das threads",
   "5f92fd5ae0997594": "Ler transferências de threads",
   "51dba0dc3fafe4af": "Organizar uma thread",
-  "aabc7679b1936396": "Atualizar os metadados da thread do T3",
+  "03ed063714c824cd": "Update L7 thread metadata",
   "bfe15d7f26aa7012": "Listar os branches do workspace",
   "509b376752a0aaac": "Listar as abas de pré-visualização",
   "289a225a6b746ff3": "Fechar uma aba de pré-visualização",
@@ -6550,6 +6520,7 @@
   "8108b43f25cfe8f1": "Modelos personalizados sempre aparecem no seletor",
   "4072ed310308636f": ["Digite o código ", { "i": 1, "v": "v" }, " na página de login."],
   "b10ae6065e6c2f3f": "Indisponível nesta plataforma",
+  "dd524707e2b3ab50": "L7 Connect",
   "2c4a1f91841daf05": "Uma thread, mesma conversa",
   "f6073c3a3b8a7b7a": "Uma thread, sessão nova",
   "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
@@ -7412,6 +7383,15 @@
   "53d86c6c1d6bd54c": "Adicione-a apenas se a máquina mostrar este código.",
   "ed5a32eddd489a9d": "Aguardando a máquina se conectar",
   "60886391b6fa0380": "A chave desta solicitação não corresponde. Rejeite-a.",
+  "d5ee6282b10b639f": "username",
+  "557ead7700d4205f": "Signing in…",
+  "f4652520b2ba9b4e": "L7 Connect",
+  "19991949a0368b88": "Sign in to your self-hosted L7 Connect server to access your online computers.",
+  "e5488a0b908ed876": "Server URL",
+  "6498bf7f6fb1554a": "Username",
+  "81f4dd9973774d67": "Password",
+  "900797712f58f0b4": "Server URL must be a valid https:// URL.",
+  "3a58fd180113683a": "Could not sign in to L7 Connect.",
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "76d55f86413808ad": "Fundo com a cor do grupo",
   "36cb362e5532a52c": "Desativar a barra lateral sem graça",
@@ -7724,14 +7704,6 @@
   "3b2d9ef9d4799c03": "Abrir conversas",
   "a4b4399b75cd2179": "Mostra sua última mensagem no topo com a resposta abaixo, em vez de pular para o fim.",
   "b7a6a8d6c37949f6": ["Mover ", ["name"], " para outra máquina"],
-  "d181b3bad4079daa": [["count", "plural", { "one": ["Escreveu ", ["count"], " relatório de feedback do T3"], "other": ["Escreveu ", ["count"], " relatórios de feedback do T3"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "one": ["Tentou escrever ", ["count"], " relatório de feedback do T3"], "other": ["Tentou escrever ", ["count"], " relatórios de feedback do T3"] }]],
-  "99d5c1ebf7b55fa5": [["status", "select", { "completed": "Escreveu feedback do T3", "declined": "Recusou-se a escrever feedback do T3", "failed": "Falha ao escrever feedback do T3", "inProgress": "Escrevendo feedback do T3", "other": "Escrevendo feedback do T3", "stopped": "Parou de escrever feedback do T3" }]],
-  "7691b8f075264bbf": [["count", "plural", { "one": ["Pesquisou ferramentas do T3 ", ["count"], " vez"], "other": ["Pesquisou ferramentas do T3 ", ["count"], " vezes"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "one": ["Tentou pesquisar ferramentas do T3 ", ["count"], " vez"], "other": ["Tentou pesquisar ferramentas do T3 ", ["count"], " vezes"] }]],
-  "0bbbf11cb77ddc50": [
-    ["status", "select", { "completed": "Pesquisou ferramentas do T3", "declined": "Recusou-se a pesquisar ferramentas do T3", "failed": "Falha ao pesquisar ferramentas do T3", "inProgress": "Pesquisando ferramentas do T3", "other": "Pesquisando ferramentas do T3", "stopped": "Parou de pesquisar ferramentas do T3" }]
-  ],
   "5743338afcf5b9ca": "Peça a um agente no T3 Code para criar um widget",
   "16c8e9fab922a117": "Este widget foi excluído",
   "78ec8705c8d14b46": "Atualizado {time}",

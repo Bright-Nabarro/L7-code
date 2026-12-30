@@ -100,6 +100,67 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
     }),
   );
 
+  it.effect("preserves upstream t3.cmd and shared runtime when uninstalling against ~/.t3", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "l7-uninstall-shared-t3-" });
+      const sharedBaseDir = path.join(home, ".t3");
+      const exe = path.join(sharedBaseDir, "runtime", "versions", "1.0.0", "t3.exe");
+      const binDir = path.join(home, ".local", "bin");
+      const upstreamShim = path.join(binDir, "t3.cmd");
+      const l7Shim = path.join(binDir, "l7.cmd");
+      yield* fs.makeDirectory(path.dirname(exe), { recursive: true });
+      yield* fs.makeDirectory(binDir, { recursive: true });
+      yield* fs.writeFileString(exe, "");
+      const shimContent = `@echo off\r\n"${exe}" %*`;
+      yield* fs.writeFileString(upstreamShim, shimContent);
+      yield* fs.writeFileString(l7Shim, shimContent);
+      yield* fs.writeFileString(
+        path.join(sharedBaseDir, "runtime", "launchers"),
+        `${upstreamShim}\r\n${l7Shim}\r\n`,
+      );
+      const bootServiceLayer = BootService.layer({
+        baseDir: sharedBaseDir,
+        logsDir: path.join(sharedBaseDir, "userdata", "logs"),
+        cliVersion: packageJson.version,
+      }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(ProcessRunner.ProcessRunner, makeSystemdProcessRunner()),
+            Layer.succeed(HostProcess.Platform, "win32"),
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { USERPROFILE: home } })),
+          ),
+        ),
+      );
+
+      yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+        "--base-dir",
+        sharedBaseDir,
+        "--yes",
+      ]).pipe(
+        Effect.provide(bootServiceLayer),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.HomeDirectory, home),
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_INSTALL_BIN_DIR: binDir,
+          PATH: binDir,
+        }),
+        Effect.provideService(HostProcess.IsExecutable, false),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+
+      assert.isFalse(yield* fs.exists(l7Shim));
+      assert.equal(yield* fs.readFileString(upstreamShim), shimContent);
+      assert.isTrue(yield* fs.exists(exe));
+    }),
+  );
+
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "removes a pre-recording install's command when run through npx",
     () =>
@@ -107,7 +168,7 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
-        const baseDir = path.join(home, ".t3");
+        const baseDir = path.join(home, ".l7");
         const entry = (version: string) => path.join(baseDir, "runtime/versions", version, "t3");
         const installed = entry("0.1.0");
         for (const executable of [installed, entry(packageJson.version)]) {

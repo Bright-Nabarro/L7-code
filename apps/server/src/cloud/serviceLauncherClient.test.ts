@@ -348,15 +348,15 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
-  // regression: #45698 an update from the app left the Windows t3.cmd shim on the old runtime
-  it.effect("moves the Windows t3.cmd shim the installer wrote to the new runtime", () =>
+  // regression: #45698 an update from the app left the Windows l7.cmd shim on the old runtime
+  it.effect("moves the Windows l7.cmd shim and preserves upstream t3.cmd on shared ~/.t3", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
-      const baseDir = path.join(root, ".t3");
+      const baseDir = path.join(root, ".l7");
       const exe = (version: string) => path.join(baseDir, "runtime/versions", version, "t3.exe");
-      const shim = path.join(root, ".local/bin/t3.cmd");
+      const shim = path.join(root, ".local/bin/l7.cmd");
       for (const file of [exe("1.0.0"), exe("2.0.0")]) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
         yield* fs.writeFileString(file, "");
@@ -366,6 +366,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       yield* fs.writeFileString(path.join(baseDir, "runtime/launchers"), `${shim}\n`);
 
       yield* ServiceLauncherClient.repointLaunchers({ baseDir, targetVersion: "2.0.0" }).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, root),
         Effect.provideService(HostProcess.Environment, {
           USERPROFILE: root,
           T3CODE_INSTALL_BIN_DIR: path.dirname(shim),
@@ -374,6 +375,44 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       );
 
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${exe("2.0.0")}" %*`);
+
+      // When sharing upstream ~/.t3, service repointing must update l7.cmd without rewriting t3.cmd.
+      const sharedBaseDir = path.join(root, ".t3");
+      const sharedExe = (version: string) =>
+        path.join(sharedBaseDir, "runtime/versions", version, "t3.exe");
+      const sharedBin = path.join(root, "shared-bin");
+      const upstreamShim = path.join(sharedBin, "t3.cmd");
+      const sharedL7Shim = path.join(sharedBin, "l7.cmd");
+      for (const file of [sharedExe("1.0.0"), sharedExe("2.0.0")]) {
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, "");
+      }
+      yield* fs.makeDirectory(sharedBin, { recursive: true });
+      const originalUpstream = `@echo off\r\n"${sharedExe("1.0.0")}" %*`;
+      yield* fs.writeFileString(upstreamShim, originalUpstream);
+      yield* fs.writeFileString(sharedL7Shim, originalUpstream);
+      yield* fs.writeFileString(
+        path.join(sharedBaseDir, "runtime/launchers"),
+        `${upstreamShim}\n${sharedL7Shim}\n`,
+      );
+
+      yield* ServiceLauncherClient.repointLaunchers({
+        baseDir: sharedBaseDir,
+        targetVersion: "2.0.0",
+      }).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, root),
+        Effect.provideService(HostProcess.Environment, {
+          USERPROFILE: root,
+          T3CODE_INSTALL_BIN_DIR: sharedBin,
+          PATH: sharedBin,
+        }),
+      );
+
+      assert.equal(
+        yield* fs.readFileString(sharedL7Shim),
+        `@echo off\r\n"${sharedExe("2.0.0")}" %*`,
+      );
+      assert.equal(yield* fs.readFileString(upstreamShim), originalUpstream);
     }).pipe(Effect.provideService(HostProcess.Platform, "win32")),
   );
 

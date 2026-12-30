@@ -326,11 +326,51 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         }),
       );
 
-      assert.equal(Option.getOrUndefined(repointed), onPath);
-      for (const shim of [launcher, onPath]) {
+      const migratedLauncher = path.join(path.dirname(launcher), "l7.cmd");
+      const migratedOnPath = path.join(path.dirname(onPath), "l7.cmd");
+      assert.equal(Option.getOrUndefined(repointed), migratedOnPath);
+      for (const shim of [migratedLauncher, migratedOnPath]) {
         assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
       }
+      assert.equal(yield* fs.exists(launcher), false);
+      assert.equal(yield* fs.exists(onPath), false);
       assert.equal(yield* fs.readFileString(wrapper), wrapped);
+    }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
+  );
+
+  it.effect("leaves upstream t3.cmd untouched when sharing ~/.t3 home", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const sharedHome = path.join(root, ".t3");
+      const runtimeDir = path.join(sharedHome, "runtime");
+      const launchedAs = path.join(runtimeDir, "versions", "1.0.0", "t3.exe");
+      const targetEntryPath = path.join(runtimeDir, "versions", "2.0.0", "t3.exe");
+      const binDir = path.join(root, "bin");
+      const upstreamShim = path.join(binDir, "t3.cmd");
+      const l7Shim = path.join(binDir, "l7.cmd");
+      yield* fs.makeDirectory(path.dirname(launchedAs), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(targetEntryPath), { recursive: true });
+      yield* fs.makeDirectory(binDir, { recursive: true });
+      yield* fs.writeFileString(launchedAs, "");
+      yield* fs.writeFileString(targetEntryPath, "");
+      const originalT3 = `@echo off\r\n"${launchedAs}" %*`;
+      yield* fs.writeFileString(upstreamShim, originalT3);
+      yield* fs.writeFileString(l7Shim, `@echo off\r\n"${launchedAs}" %*`);
+
+      const repointed = yield* repointLauncher({
+        launchedAs,
+        baseDir: sharedHome,
+        targetEntryPath,
+      }).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, root),
+        Effect.provideService(HostProcess.Environment, { PATH: binDir }),
+      );
+
+      assert.equal(Option.getOrUndefined(repointed), l7Shim);
+      assert.equal(yield* fs.readFileString(l7Shim), `@echo off\r\n"${targetEntryPath}" %*`);
+      assert.equal(yield* fs.readFileString(upstreamShim), originalT3);
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
@@ -644,7 +684,7 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
       launcherProtocol: 3,
       preflight: preflightOutput("", 1),
       failure:
-        "t3@0.1.8 could not confirm it supports this database (its check exited with code 1), so t3 did not switch to it.",
+        "l7@0.1.8 could not confirm it supports this database (its check exited with code 1), so l7 did not switch to it.",
     },
     {
       // Newer builds keep accepting the current launcher protocol, which may drop 3.

@@ -7,7 +7,11 @@ import * as Path from "effect/Path";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
-import { resolveRootCliCommand, resolveServerInstallation } from "./invocation.ts";
+import {
+  resolveHostCliCommand,
+  resolveRootCliCommand,
+  resolveServerInstallation,
+} from "./invocation.ts";
 
 it.layer(NodeServices.layer)("root CLI commands", (it) => {
   const rootCommand = (input: {
@@ -153,6 +157,54 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       expect(
         yield* rootCommand({ ...desktop, env: { T3CODE_CLI_PATH: path.join(home, "gone") } }),
       ).toBe('sudo env "PATH=$PATH" t3 browser setup');
+    }),
+  );
+
+  it.effect("recognizes standalone l7.exe and l7.cmd without falling back to upstream t3", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const bin = path.join(root, "bin");
+      const runtimeDir = path.join(root, "runtime");
+      const l7Exe = path.join(runtimeDir, "l7.exe");
+      const versionExe = path.join(runtimeDir, "t3.exe");
+      yield* fs.makeDirectory(bin, { recursive: true });
+      yield* fs.makeDirectory(runtimeDir, { recursive: true });
+      yield* fs.writeFileString(l7Exe, "");
+      yield* fs.writeFileString(versionExe, "");
+      // Upstream T3 on PATH must never be mistaken for this L7 executable.
+      yield* fs.writeFileString(
+        path.join(bin, "t3.cmd"),
+        '@echo off\r\n"C:\\Users\\Me\\.t3\\runtime\\versions\\0.1.0\\t3.exe" %*',
+      );
+
+      const standaloneExe = yield* resolveHostCliCommand("update").pipe(
+        Effect.provideService(HostProcess.ExecutablePath, l7Exe),
+        Effect.provideService(HostProcess.Arguments, [l7Exe]),
+        Effect.provideService(HostProcess.InvokedAs, "l7.exe"),
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, { PATH: bin, PATHEXT: ".CMD;.EXE" }),
+      );
+      expect(standaloneExe).toEqual({ command: `& "${l7Exe}" update`, launcher: true });
+
+      // When an l7.cmd shim on PATH targets this standalone runtime, resolve to plain `l7`.
+      const l7Bin = path.join(root, "l7-bin");
+      yield* fs.makeDirectory(l7Bin, { recursive: true });
+      yield* fs.writeFileString(path.join(l7Bin, "l7.cmd"), `@echo off\r\n"${versionExe}" %*`);
+      const shimmedRuntime = yield* resolveHostCliCommand("update").pipe(
+        Effect.provideService(HostProcess.ExecutablePath, versionExe),
+        Effect.provideService(HostProcess.Arguments, [versionExe]),
+        Effect.provideService(HostProcess.InvokedAs, versionExe),
+        Effect.provideService(HostProcess.IsExecutable, true),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, {
+          PATH: `${bin};${l7Bin}`,
+          PATHEXT: ".CMD;.EXE",
+        }),
+      );
+      expect(shimmedRuntime).toEqual({ command: "l7 update", launcher: false });
     }),
   );
 });

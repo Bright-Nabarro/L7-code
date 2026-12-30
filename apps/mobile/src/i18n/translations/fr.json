@@ -1235,7 +1235,6 @@
   "8e6c40ede6a0d64d": [["product"], " pour Android, construit avec NitroUI. Il partage ", ["package"], " avec les autres clients."],
   "32aa10fee0fdcaeb": [["product"], " pour iOS, construit avec NitroUI. Il partage ", ["package"], " avec les autres clients."],
   "32f50e2de26da758": "Version",
-  "3375e0b082bbf09f": "Noter T3 Code",
   "400a0f9306c4cf67": "Moteur de rendu",
   "f9ae912f12bead13": "Moteur JavaScript",
   "b6d8055f0ebe5dbc": "Stockage du client",
@@ -3397,6 +3396,10 @@
   "d3a26798256de86d": [["count", "plural", { "one": ["Tentative de rendu de ", ["count"], " page HTML"], "other": ["Tentative de rendu de ", ["count"], " pages HTML"] }]],
   "2fdb19ea67ff5c1b": [["count", "plural", { "one": [["count"], " message envoyé"], "other": [["count"], " messages envoyés"] }]],
   "d614e1263207ab30": [["count", "plural", { "one": ["Tentative d’envoi de ", ["count"], " message"], "other": ["Tentative d’envoi de ", ["count"], " messages"] }]],
+  "d592ff948cff49c4": [["count", "plural", { "one": ["Wrote ", ["count"], " L7 feedback report"], "other": ["Wrote ", ["count"], " L7 feedback reports"] }]],
+  "4b5a2dcb9ff684ec": [["count", "plural", { "one": ["Tried to write ", ["count"], " L7 feedback report"], "other": ["Tried to write ", ["count"], " L7 feedback reports"] }]],
+  "2d545c3444ef976b": [["count", "plural", { "one": ["Searched L7 tools ", ["count"], " time"], "other": ["Searched L7 tools ", ["count"], " times"] }]],
+  "12e549d09a7d4f97": [["count", "plural", { "one": ["Tried to search L7 tools ", ["count"], " time"], "other": ["Tried to search L7 tools ", ["count"], " times"] }]],
   "8c1d2bab52241228": [["count", "plural", { "one": ["Fils listés ", ["count"], " fois"], "other": ["Fils listés ", ["count"], " fois"] }]],
   "5939640a1b139c05": [["count", "plural", { "one": ["Tentative de lister les fils ", ["count"], " fois"], "other": ["Tentative de lister les fils ", ["count"], " fois"] }]],
   "231ec63090e5651e": [["count", "plural", { "one": ["Statut des tâches vérifié ", ["count"], " fois"], "other": ["Statut des tâches vérifié ", ["count"], " fois"] }]],
@@ -4118,17 +4121,7 @@
   "94a4108f41bb9fa7": ["La mise à jour t3@", ["version"], " a été annulée."],
   "b0e78051d0f50f7d": ["La mise à jour t3@", ["version"], " a échoué."],
   "271334d88b8554f9": "Échec de la mise à jour du serveur.",
-  "65a0c52354e19a48": [
-    "Cette version ",
-    ["build", "select", { "nightly": "Nightly", "other": "Stable" }],
-    " ne peut pas se mettre à jour seule depuis le canal ",
-    ["saved", "select", { "nightly": "Nightly", "other": "Stable" }],
-    ". Remettez le canal de mise à jour sur ",
-    ["build", "select", { "nightly": "Nightly", "other": "Stable" }],
-    ", ou utilisez Consulter à côté de Canal de mise à jour pour relancer le passage à ",
-    ["saved", "select", { "nightly": "Nightly", "other": "Stable" }],
-    "."
-  ],
+  "657901f5c49fe5bb": ["This ", ["build", "select", { "nightly": "Nightly", "other": "Stable" }], " build can't update from the ", ["saved", "select", { "nightly": "Nightly", "other": "Stable" }], " track on its own. Install a matching release from GitHub Releases."],
   "bea831d808c58a30": "Échec de la mise à jour du serveur :",
   "806f44c2bf6a1aa6": "Outils T3 Code",
   "4794fd5ae2302a97": ["Toujours autorisés : ", ["count"]],
@@ -4591,12 +4584,12 @@
     ]
   ],
   "ff6c7578d7672602": [["status", "select", { "completed": "Secret demandé", "declined": "Refus de demander un secret", "failed": "Impossible de demander un secret", "inProgress": "Demande d’un secret", "other": "Demande d’un secret", "stopped": "Arrêt de la demande d’un secret" }]],
-  "f07ed192005ff2e7": [["status", "select", { "completed": "Fils T3 créés", "declined": "Refus de créer des fils T3", "failed": "Impossible de créer des fils T3", "inProgress": "Création de fils T3", "other": "Création de fils T3", "stopped": "Arrêt de la création de fils T3" }]],
-  "8cba2374c6af2325": [["status", "select", { "completed": "Fil T3 démarré", "declined": "Refus de démarrer un fil T3", "failed": "Impossible de démarrer un fil T3", "inProgress": "Démarrage d’un fil T3", "other": "Démarrage d’un fil T3", "stopped": "Arrêt du démarrage d’un fil T3" }]],
-  "7143e444132a8d5a": [["status", "select", { "completed": "Fils T3 listés", "declined": "Refus de lister les fils T3", "failed": "Impossible de lister les fils T3", "inProgress": "Liste des fils T3", "other": "Liste des fils T3", "stopped": "Arrêt de la liste des fils T3" }]],
-  "9361a5a94ab1a281": [["status", "select", { "completed": "Fil T3 lu", "declined": "Refus de lire un fil T3", "failed": "Impossible de lire un fil T3", "inProgress": "Lecture d’un fil T3", "other": "Lecture d’un fil T3", "stopped": "Arrêt de la lecture d’un fil T3" }]],
-  "6a0a61799496d235": [["status", "select", { "completed": "Envoyé vers un fil T3", "declined": "Refus d’envoyer vers un fil T3", "failed": "Impossible d’envoyer vers un fil T3", "inProgress": "Envoi vers un fil T3", "other": "Envoi vers un fil T3", "stopped": "Arrêt de l’envoi vers un fil T3" }]],
-  "3632732db1ce1416": [["status", "select", { "completed": "Fil T3 attendu", "declined": "Refus d’attendre un fil T3", "failed": "Impossible d’attendre un fil T3", "inProgress": "Attente d’un fil T3", "other": "Attente d’un fil T3", "stopped": "Arrêt de l’attente d’un fil T3" }]],
+  "784a9df29c0da0fb": [["status", "select", { "completed": "Created L7 threads", "declined": "Declined to create L7 threads", "failed": "Failed to create L7 threads", "inProgress": "Creating L7 threads", "other": "Creating L7 threads", "stopped": "Stopped creating L7 threads" }]],
+  "7e8a6907581fecb1": [["status", "select", { "completed": "Started an L7 thread", "declined": "Declined to start an L7 thread", "failed": "Failed to start an L7 thread", "inProgress": "Starting an L7 thread", "other": "Starting an L7 thread", "stopped": "Stopped starting an L7 thread" }]],
+  "5b312e4866137e18": [["status", "select", { "completed": "Listed L7 threads", "declined": "Declined to list L7 threads", "failed": "Failed to list L7 threads", "inProgress": "Listing L7 threads", "other": "Listing L7 threads", "stopped": "Stopped listing L7 threads" }]],
+  "2c15518e3fc05c84": [["status", "select", { "completed": "Read an L7 thread", "declined": "Declined to read an L7 thread", "failed": "Failed to read an L7 thread", "inProgress": "Reading an L7 thread", "other": "Reading an L7 thread", "stopped": "Stopped reading an L7 thread" }]],
+  "6803c5c5ef2014a0": [["status", "select", { "completed": "Sent to an L7 thread", "declined": "Declined to send to an L7 thread", "failed": "Failed to send to an L7 thread", "inProgress": "Sending to an L7 thread", "other": "Sending to an L7 thread", "stopped": "Stopped sending to an L7 thread" }]],
+  "eeebb3a39e30a502": [["status", "select", { "completed": "Waited for an L7 thread", "declined": "Declined to wait for an L7 thread", "failed": "Failed to wait for an L7 thread", "inProgress": "Waiting for an L7 thread", "other": "Waiting for an L7 thread", "stopped": "Stopped waiting for an L7 thread" }]],
   "f4dc2a76137673b2": [["status", "select", { "completed": "Arrêt d’un workflow demandé", "declined": "Refus d’arrêter un workflow", "failed": "Impossible d’arrêter un workflow", "inProgress": "Arrêt d’un workflow", "other": "Arrêt d’un workflow", "stopped": "Interruption de l’arrêt d’un workflow" }]],
   "9570b80e9d58c1e2": [
     [
@@ -4612,8 +4605,8 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
-    ["status", "select", { "completed": "Interruption d’un fil T3 demandée", "declined": "Refus d’interrompre un fil T3", "failed": "Impossible d’interrompre un fil T3", "inProgress": "Interruption d’un fil T3", "other": "Interruption d’un fil T3", "stopped": "Arrêt de l’interruption d’un fil T3" }]
+  "0a1309e4b89f282b": [
+    ["status", "select", { "completed": "Requested an interrupt of an L7 thread", "declined": "Declined to interrupt an L7 thread", "failed": "Failed to interrupt an L7 thread", "inProgress": "Interrupting an L7 thread", "other": "Interrupting an L7 thread", "stopped": "Stopped interrupting an L7 thread" }]
   ],
   "71f02ff85485981b": [
     [
@@ -5163,19 +5156,8 @@
     ["status", "select", { "completed": "Transferts de fil lus", "declined": "Refus de lire les transferts de fil", "failed": "Impossible de lire les transferts de fil", "inProgress": "Lecture des transferts de fil", "other": "Lecture des transferts de fil", "stopped": "Arrêt de la lecture des transferts de fil" }]
   ],
   "cf89376931edc8a4": [["status", "select", { "completed": "Fil organisé", "declined": "Refus d’organiser un fil", "failed": "Impossible d’organiser un fil", "inProgress": "Organisation d’un fil", "other": "Organisation d’un fil", "stopped": "Arrêt de l’organisation d’un fil" }]],
-  "8b317df13b514c87": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Métadonnées du fil T3 mises à jour",
-        "declined": "Refus de mettre à jour les métadonnées d’un fil T3",
-        "failed": "Impossible de mettre à jour les métadonnées d’un fil T3",
-        "inProgress": "Mise à jour des métadonnées d’un fil T3",
-        "other": "Mise à jour des métadonnées d’un fil T3",
-        "stopped": "Arrêt de la mise à jour des métadonnées d’un fil T3"
-      }
-    ]
+  "337f15023415c2af": [
+    ["status", "select", { "completed": "Updated L7 thread metadata", "declined": "Declined to update L7 thread metadata", "failed": "Failed to update L7 thread metadata", "inProgress": "Updating L7 thread metadata", "other": "Updating L7 thread metadata", "stopped": "Stopped updating L7 thread metadata" }]
   ],
   "4324218013bcca9f": [
     [
@@ -5317,6 +5299,8 @@
   ],
   "2a97245638df3df5": [["status", "select", { "completed": "Page HTML rendue", "declined": "Refus de rendre une page HTML", "failed": "Impossible de rendre une page HTML", "inProgress": "Rendu d’une page HTML", "other": "Rendu d’une page HTML", "stopped": "Arrêt du rendu d’une page HTML" }]],
   "cee760b7b971a842": [["status", "select", { "completed": "Message envoyé", "declined": "Refus d’envoyer un message", "failed": "Impossible d’envoyer un message", "inProgress": "Envoi d’un message", "other": "Envoi d’un message", "stopped": "Arrêt de l’envoi d’un message" }]],
+  "64615f6ff80897a0": [["status", "select", { "completed": "Wrote L7 feedback", "declined": "Declined to write L7 feedback", "failed": "Failed to write L7 feedback", "inProgress": "Writing L7 feedback", "other": "Writing L7 feedback", "stopped": "Stopped writing L7 feedback" }]],
+  "6bfac7e070cccd54": [["status", "select", { "completed": "Searched L7 tools", "declined": "Declined to search L7 tools", "failed": "Failed to search L7 tools", "inProgress": "Searching L7 tools", "other": "Searching L7 tools", "stopped": "Stopped searching L7 tools" }]],
   "e9425ec49c42b470": "Réflexion",
   "547f96861c267f10": "Fichier lu",
   "7e2c9d593ebbeb07": [["path"], " et ", ["count"], " de plus"],
@@ -5515,15 +5499,15 @@
   "40c8e225eed10ca7": "Mettre à jour une tâche planifiée",
   "0e50139ae52e8574": "Supprimer une tâche planifiée",
   "426e688beafeafb5": "Demander un secret",
-  "65c6ae1b8c479bd9": "Créer des fils T3",
-  "0bf893cf81f4d690": "Démarrer un fil T3",
-  "991645bf3b64de7e": "Lister les fils T3",
-  "fd3ad10da61be23e": "Lire un fil T3",
-  "a4ec28193a956093": "Envoyer vers un fil T3",
-  "aff5dac41c1f2c66": "Attendre un fil T3",
+  "385f047042e37825": "Create L7 threads",
+  "801ebd9776eab648": "Start an L7 thread",
+  "798fff485330447c": "List L7 threads",
+  "2219a16a953e5271": "Read an L7 thread",
+  "b76ac664ebb0816f": "Send to an L7 thread",
+  "0187e892faa1a94c": "Wait for an L7 thread",
   "6c0f36e93d8e8707": "Arrêter un workflow",
   "ad9eee7524568002": "Mettre à jour les attentes en arrière-plan",
-  "19b48fcc52328f1a": "Interrompre un fil T3",
+  "735e249a869144af": "Interrupt an L7 thread",
   "c2df5bdda884d8bc": "Transférer le fil vers un worktree git",
   "d27ed5407327d529": "Récupérer le statut du worktree du fil",
   "fc504215ae399b8d": "Récupérer le statut du navigateur d’aperçu",
@@ -5570,7 +5554,7 @@
   "b8f026420851a65e": "Rechercher dans le contenu des fils",
   "5f92fd5ae0997594": "Lire les transferts de fil",
   "51dba0dc3fafe4af": "Organiser un fil",
-  "aabc7679b1936396": "Mettre à jour les métadonnées d’un fil T3",
+  "03ed063714c824cd": "Update L7 thread metadata",
   "bfe15d7f26aa7012": "Lister les branches de l’espace de travail",
   "509b376752a0aaac": "Lister les onglets d’aperçu",
   "289a225a6b746ff3": "Fermer un onglet d’aperçu",
@@ -6614,6 +6598,7 @@
   "8108b43f25cfe8f1": "Les modèles personnalisés sont toujours affichés dans le sélecteur",
   "4072ed310308636f": ["Saisissez le code ", { "i": 1, "v": "v" }, " sur la page de connexion."],
   "b10ae6065e6c2f3f": "Indisponible sur cette plateforme",
+  "dd524707e2b3ab50": "L7 Connect",
   "2c4a1f91841daf05": "Un seul fil, même conversation",
   "f6073c3a3b8a7b7a": "Un seul fil, nouvelle session",
   "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
@@ -7470,6 +7455,15 @@
   "53d86c6c1d6bd54c": "Ajoutez-la uniquement si la machine affiche ce code.",
   "ed5a32eddd489a9d": "En attente de la connexion de la machine",
   "60886391b6fa0380": "La clé de cette demande ne correspond pas. Refusez-la.",
+  "d5ee6282b10b639f": "username",
+  "557ead7700d4205f": "Signing in…",
+  "f4652520b2ba9b4e": "L7 Connect",
+  "19991949a0368b88": "Sign in to your self-hosted L7 Connect server to access your online computers.",
+  "e5488a0b908ed876": "Server URL",
+  "6498bf7f6fb1554a": "Username",
+  "81f4dd9973774d67": "Password",
+  "900797712f58f0b4": "Server URL must be a valid https:// URL.",
+  "3a58fd180113683a": "Could not sign in to L7 Connect.",
   "305873990baf4738": "Regroupe les fils de la barre latérale dans des dossiers de projet. Les fils épinglés restent en haut, les fils reportés et clos restent sous les dossiers.",
   "76d55f86413808ad": "Fond à la couleur du groupe",
   "36cb362e5532a52c": "Désactiver la barre latérale classique",
@@ -7782,12 +7776,6 @@
   "3b2d9ef9d4799c03": "Ouverture des fils",
   "a4b4399b75cd2179": "Affiche votre dernier message en haut avec la réponse en dessous, au lieu d’aller directement à la fin.",
   "b7a6a8d6c37949f6": ["Déplacer ", ["name"], " vers une autre machine"],
-  "d181b3bad4079daa": [["count", "plural", { "one": [["count"], " rapport de retour T3 rédigé"], "other": [["count"], " rapports de retour T3 rédigés"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"], "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"] }]],
-  "99d5c1ebf7b55fa5": [["status", "select", { "completed": "Retour T3 rédigé", "declined": "Refus de rédiger un retour T3", "failed": "Impossible de rédiger un retour T3", "inProgress": "Rédaction d’un retour T3", "other": "Rédaction d’un retour T3", "stopped": "Arrêt de la rédaction d’un retour T3" }]],
-  "7691b8f075264bbf": [["count", "plural", { "one": ["Outils T3 recherchés ", ["count"], " fois"], "other": ["Outils T3 recherchés ", ["count"], " fois"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "one": ["Tentative de recherche d’outils T3 ", ["count"], " fois"], "other": ["Tentative de recherche d’outils T3 ", ["count"], " fois"] }]],
-  "0bbbf11cb77ddc50": [["status", "select", { "completed": "Outils T3 recherchés", "declined": "Refus de rechercher des outils T3", "failed": "Impossible de rechercher des outils T3", "inProgress": "Recherche d’outils T3", "other": "Recherche d’outils T3", "stopped": "Arrêt de la recherche d’outils T3" }]],
   "5743338afcf5b9ca": "Demandez à un agent dans T3 Code de créer un widget",
   "16c8e9fab922a117": "Ce widget a été supprimé",
   "78ec8705c8d14b46": "Mis à jour {time}",
