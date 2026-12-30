@@ -10,6 +10,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -45,6 +46,9 @@ import {
 import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
 
 import { openMediaFile } from "./assets/MediaFile.ts";
+import { issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
+import * as AssetSigner from "./assets/AssetSigner.ts";
+import * as DocumentText from "./provider/DocumentText.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerConfig from "./config.ts";
@@ -52,6 +56,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+import { externalRequestUrl, requestUrl } from "./requestUrl.ts";
 
 import { assetResponseHeaders, assetFileResponse, downloadContentDisposition } from "./http.ts";
 import * as ServerHttp from "./http.ts";
@@ -1711,4 +1716,82 @@ describe("downloadContentDisposition", () => {
     expect(downloadContentDisposition("report.pdf")).toBe('attachment; filename="report.pdf"');
     expect(downloadContentDisposition('we"ird\n.pdf')).toBe('attachment; filename="we_ird_.pdf"');
   });
+});
+
+describe("X-Forwarded-Prefix path isolation", () => {
+  it("keeps internal pathname in requestUrl while externalRequestUrl includes /env/<id>", () => {
+    const request = HttpServerRequest.fromWeb(
+      new Request("http://l7.example.com:21721/api/attachments/upload/tok-1", {
+        method: "POST",
+        headers: {
+          host: "l7.example.com:21721",
+          "x-forwarded-proto": "https",
+          "x-forwarded-prefix": "/env/env-alpha-1",
+        },
+      }),
+    );
+    const internal = Option.getOrThrow(requestUrl(request));
+    const external = Option.getOrThrow(externalRequestUrl(request));
+    expect(internal.href).toBe("https://l7.example.com:21721/api/attachments/upload/tok-1");
+    expect(external.href).toBe(
+      "https://l7.example.com:21721/env/env-alpha-1/api/attachments/upload/tok-1",
+    );
+  });
+
+  it.live("accepts attachment uploads when X-Forwarded-Prefix is present", () =>
+    Effect.gen(function* () {
+      const payload = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const minted = yield* issueAttachmentUploadUrl({
+        name: "photo.png",
+        mimeType: "image/png",
+        sizeBytes: payload.byteLength,
+      });
+      const config = yield* ServerConfig.ServerConfig;
+      const signer = yield* AssetSigner.AssetSigner;
+      const documentText = yield* DocumentText.DocumentText;
+      const random = yield* SecureRandom.SecureRandom;
+      const layerApp = Layer.mergeAll(
+        ServerHttp.layerAttachmentUploadRoute,
+        Layer.succeed(ServerConfig.ServerConfig, config),
+        Layer.succeed(AssetSigner.AssetSigner, signer),
+        Layer.succeed(DocumentText.DocumentText, documentText),
+        Layer.succeed(SecureRandom.SecureRandom, random),
+        NodeServices.layer,
+        NodeCrypto.layer,
+      );
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => HttpRouter.toWebHandler(layerApp, { disableLogger: true })),
+        ({ handler }) =>
+          Effect.promise(async () => {
+            const response = await handler(
+              new Request(`http://l7.example.com:21721${minted.relativeUrl}`, {
+                method: "POST",
+                headers: {
+                  host: "l7.example.com:21721",
+                  "content-type": "image/png",
+                  "content-length": String(payload.byteLength),
+                  "x-forwarded-proto": "https",
+                  "x-forwarded-prefix": "/env/env-alpha-1",
+                },
+                body: payload,
+              }),
+            );
+            expect(response.status).toBe(204);
+          }),
+        ({ dispose }) => Effect.promise(() => dispose()),
+      );
+    }).pipe(
+      Effect.provide(
+        AssetSigner.layer.pipe(
+          Layer.provideMerge(ServerSecretStore.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "http-upload-prefix-test-" }),
+          ),
+          Layer.provideMerge(DocumentText.layer),
+          Layer.provideMerge(NodeServices.layer),
+          Layer.provideMerge(NodeCrypto.layer),
+        ),
+      ),
+    ),
+  );
 });

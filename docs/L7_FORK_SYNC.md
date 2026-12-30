@@ -12,9 +12,13 @@
 2. **Single-Domain Path-Prefix Routing**:
    - `packages/shared/src/advertisedEndpoint.ts`
    - `packages/client-runtime/src/environment/endpoint.ts`
+   - `packages/client-runtime/src/state/assetUrlMinter.ts`
+   - `packages/client-runtime/src/state/assets.ts`
+   - `packages/client-runtime/src/webhookAddress.ts`
    - `packages/client-runtime/src/rpc/http.ts`
    - `packages/client-runtime/src/authorization/remote.ts`
    - `apps/server/src/requestUrl.ts` (`X-Forwarded-Prefix`)
+   - `apps/server/src/auth/dpop.ts` (`externalRequestUrl`)
 3. **Built-in `l7mux/v1` Reverse Tunnel & Unified Host Config**:
    - `apps/server/src/cloud/SelfHostedTunnel.ts`
    - `apps/server/src/cloud/L7ConnectStore.ts`

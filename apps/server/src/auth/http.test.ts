@@ -237,6 +237,28 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
           expect(accepted.status).toBe(200);
           expect(await accepted.json()).toMatchObject({ token_type: "DPoP" });
 
+          const prefixedUrl = "https://l7.example.com:21721/env/env-alpha-1/oauth/token";
+          const prefixedAccepted = await environment.handler(
+            new Request("http://l7.example.com:21721/oauth/token", {
+              method: "POST",
+              headers: {
+                host: "l7.example.com:21721",
+                "x-forwarded-proto": "https",
+                "x-forwarded-prefix": "/env/env-alpha-1",
+                dpop: key.sign({ method: "POST", url: prefixedUrl, token: "", iat }),
+              },
+              body: new URLSearchParams({
+                grant_type: AuthTokenExchangeGrantType,
+                subject_token: DEV_TOKEN,
+                subject_token_type: AuthEnvironmentBootstrapTokenType,
+                requested_token_type: AuthAccessTokenType,
+              }),
+            }),
+            requestContext,
+          );
+          expect(prefixedAccepted.status).toBe(200);
+          expect(await prefixedAccepted.json()).toMatchObject({ token_type: "DPoP" });
+
           const badProof = await environment.handler(
             tokenRequest(DEV_TOKEN, "not-a-proof"),
             requestContext,

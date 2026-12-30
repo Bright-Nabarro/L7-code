@@ -35,8 +35,10 @@ import {
   makeRevisionedAssetUrlFamily,
   createProjectFaviconUrlAtomFamily,
   isAssetUrlRefused,
+  resolveAssetUrl,
   retainShownAssetUrl,
 } from "./assets.ts";
+import { webhookAddress } from "../webhookAddress.ts";
 
 describe("project favicon URLs", () => {
   it.effect("mints one URL per environment, folder and icon path, shared by its readers", () => {
@@ -541,5 +543,50 @@ describe("retainShownAssetUrl", () => {
       retainShownAssetUrl(shown, "image", denied, isAssetUrlRefused(denied, "offline", false)),
     ).toBeNull();
     expect(retainShownAssetUrl(shown, "other", { _tag: "Loading" }, false)).toBeNull();
+  });
+});
+
+describe("resolveAssetUrl with path-prefixed base URLs", () => {
+  it("preserves /env/<id> path prefixes for attachment upload and asset URLs", () => {
+    expect(
+      resolveAssetUrl(
+        "https://l7.example.com:21721/env/env-alpha-1",
+        "/api/attachments/upload/tok",
+      ),
+    ).toBe("https://l7.example.com:21721/env/env-alpha-1/api/attachments/upload/tok");
+    expect(
+      resolveAssetUrl(
+        "https://l7.example.com:21721/env/env-alpha-1/",
+        "/api/assets/tok/photo.png?download=1#top",
+      ),
+    ).toBe("https://l7.example.com:21721/env/env-alpha-1/api/assets/tok/photo.png?download=1#top");
+    expect(
+      resolveAssetUrl(
+        "https://l7.example.com:21721/env/env-alpha-1",
+        "/env/env-alpha-1/api/assets/tok/photo.png",
+      ),
+    ).toBe("https://l7.example.com:21721/env/env-alpha-1/api/assets/tok/photo.png");
+    expect(
+      resolveAssetUrl("https://l7.example.com:21721/env/env-alpha-1", "/../api/assets/tok"),
+    ).toBe("https://l7.example.com:21721/env/env-alpha-1/api/assets/tok");
+    expect(resolveAssetUrl("http://127.0.0.1:3777/", "/api/attachments/upload/tok")).toBe(
+      "http://127.0.0.1:3777/api/attachments/upload/tok",
+    );
+    expect(
+      resolveAssetUrl(
+        "https://l7.example.com:21721/env/env-alpha-1",
+        "https://other.example.com/api/assets/tok",
+      ),
+    ).toBe("https://other.example.com/api/assets/tok");
+    expect(resolveAssetUrl("not-a-url", "/api/assets/tok")).toBeNull();
+  });
+
+  it("preserves /env/<id> path prefixes in webhookAddress", () => {
+    expect(
+      webhookAddress(
+        { url: null, path: "/api/webhooks/task-1", hasSecret: false },
+        "https://l7.example.com:21721/env/env-alpha-1",
+      ).address,
+    ).toBe("https://l7.example.com:21721/env/env-alpha-1/api/webhooks/task-1");
   });
 });
