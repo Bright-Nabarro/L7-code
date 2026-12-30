@@ -340,9 +340,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   };
 
   const path = yield* Path.Path;
-  // The server stores an explicit home's state in userdata, which for ~/.t3 is the live
-  // install. Left implicit, dev state goes to ~/.t3/dev.
-  const isLiveHome = resolvedBaseDir === path.join(yield* HostProcess.HomeDirectory, ".l7");
+  // The server stores an explicit home's state in userdata, which for ~/.l7 is the live
+  // install. Left implicit, dev state goes to ~/.l7/dev.
+  const isLiveHome =
+    path.resolve(resolvedBaseDir) === path.resolve(yield* HostProcess.HomeDirectory, ".l7");
   for (const key of Object.keys(output)) {
     const upper = key.toUpperCase();
     if (upper === "L7CODE_HOME" || upper === "T3CODE_HOME") delete output[key];
