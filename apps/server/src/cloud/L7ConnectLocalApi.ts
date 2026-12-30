@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -17,6 +18,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import * as CloudLink from "./CloudLink.ts";
 import { getActiveSelfHostedTunnel } from "./SelfHostedTunnel.ts";
 
@@ -101,6 +103,12 @@ const decodeChallengeResponse = Schema.decodeEffect(ChallengeResponseSchema);
 const decodeLinkResponse = Schema.decodeEffect(LinkResponseSchema);
 
 const CONFIG_FILE_NAME = "l7-connect.json";
+const REFRESH_SKEW_MS = 45_000;
+const DEFAULT_TRUSTED_LOCAL_ORIGINS: ReadonlySet<string> = new Set(DESKTOP_RENDERER_ORIGINS);
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+let writeTmpSequence = 0;
+const refreshSemaphore = Semaphore.makeUnsafe(1);
 
 const readStoredConfig = Effect.fn("L7ConnectLocalApi.readStoredConfig")(function* (
   stateDir: string,
@@ -122,7 +130,8 @@ const writeStoredConfig = Effect.fn("L7ConnectLocalApi.writeStoredConfig")(
     }
     yield* fs.makeDirectory(stateDir, { recursive: true });
     const nowMs = yield* Clock.currentTimeMillis;
-    const tmpPath = `${filePath}.tmp-${process.pid}-${nowMs}`;
+    writeTmpSequence += 1;
+    const tmpPath = `${filePath}.tmp-${process.pid}-${nowMs}-${writeTmpSequence}`;
     const encoded = yield* encodeStoredConfig(config);
     yield* fs.writeFileString(tmpPath, encoded);
     yield* fs.chmod(tmpPath, 0o600).pipe(Effect.ignore);
@@ -131,7 +140,47 @@ const writeStoredConfig = Effect.fn("L7ConnectLocalApi.writeStoredConfig")(
   (effect) => Effect.ignore(effect),
 );
 
-function isDirectLocalRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+export function buildTrustedLocalOrigins(config?: {
+  readonly devUrl?: URL | undefined;
+  readonly devAllowedOrigins?: ReadonlyArray<string>;
+}): ReadonlySet<string> {
+  const trusted = new Set<string>(DESKTOP_RENDERER_ORIGINS);
+  if (config?.devUrl) {
+    trusted.add(config.devUrl.origin);
+  }
+  for (const origin of config?.devAllowedOrigins ?? []) {
+    trusted.add(origin);
+  }
+  return trusted;
+}
+
+function isSameHostLoopbackOrigin(origin: string, hostHeader: string | undefined): boolean {
+  const requestHost = hostHeader?.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (requestHost === "") return false;
+  try {
+    const parsed = new URL(origin);
+    const protocol = parsed.protocol.toLowerCase();
+    if (protocol !== "http:" && protocol !== "https:") return false;
+    if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+    return parsed.host.toLowerCase() === requestHost;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedSecFetchSite(secFetchSite: string | undefined): boolean {
+  return (
+    secFetchSite === undefined ||
+    secFetchSite === "" ||
+    secFetchSite === "same-origin" ||
+    secFetchSite === "none"
+  );
+}
+
+export function isDirectLocalRequest(
+  request: HttpServerRequest.HttpServerRequest,
+  trustedOrigins: ReadonlySet<string> = DEFAULT_TRUSTED_LOCAL_ORIGINS,
+): boolean {
   if (
     request.headers["x-forwarded-prefix"] !== undefined ||
     request.headers["x-forwarded-for"] !== undefined ||
@@ -147,30 +196,24 @@ function isDirectLocalRequest(request: HttpServerRequest.HttpServerRequest): boo
   if (remote !== "127.0.0.1" && remote !== "::1" && remote !== "::ffff:127.0.0.1") {
     return false;
   }
-  const secFetchSite = request.headers["sec-fetch-site"];
-  if (
-    typeof secFetchSite === "string" &&
-    secFetchSite !== "" &&
-    secFetchSite !== "same-origin" &&
-    secFetchSite !== "none"
-  ) {
-    return false;
-  }
   const origin = request.headers["origin"];
+  const secFetchSite =
+    typeof request.headers["sec-fetch-site"] === "string"
+      ? request.headers["sec-fetch-site"]
+      : undefined;
   if (typeof origin === "string" && origin !== "") {
-    try {
-      const parsed = new URL(origin);
-      const host = parsed.hostname.toLowerCase();
-      const isLoopbackOrigin =
-        host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
-      if (!isLoopbackOrigin && parsed.protocol !== "file:" && parsed.protocol !== "app:") {
-        return false;
-      }
-    } catch {
-      return false;
+    if (trustedOrigins.has(origin)) {
+      return true;
     }
+    return (
+      isAllowedSecFetchSite(secFetchSite) &&
+      isSameHostLoopbackOrigin(
+        origin,
+        typeof request.headers["host"] === "string" ? request.headers["host"] : undefined,
+      )
+    );
   }
-  return true;
+  return isAllowedSecFetchSite(secFetchSite);
 }
 
 function hasJsonContentType(request: HttpServerRequest.HttpServerRequest): boolean {
@@ -210,14 +253,61 @@ const postJson = Effect.fn("L7ConnectLocalApi.postJson")(
   Effect.option,
 );
 
-const ensureFreshStoredSession = Effect.fn("L7ConnectLocalApi.ensureFreshStoredSession")(function* (
-  stateDir: string,
+export type RefreshStoredSessionResult =
+  | { readonly _tag: "ok"; readonly config: L7ConnectStoredConfig }
+  | { readonly _tag: "not_signed_in" }
+  | { readonly _tag: "expired" };
+
+export function makeSingleFlightSessionRefresher<R1, R2, R3>(deps: {
+  readonly semaphore: Semaphore.Semaphore;
+  readonly readStored: () => Effect.Effect<Option.Option<L7ConnectStoredConfig>, never, R1>;
+  readonly writeStored: (config: L7ConnectStoredConfig) => Effect.Effect<void, never, R2>;
+  readonly refreshRemote: (stored: L7ConnectStoredConfig) => Effect.Effect<
+    Option.Option<{
+      readonly accessToken: string;
+      readonly refreshToken: string;
+      readonly expiresInSec: number;
+      readonly user?: typeof L7ConnectUserSchema.Type;
+    }>,
+    never,
+    R3
+  >;
+  readonly skewMs?: number;
+}) {
+  const skewMs = deps.skewMs ?? REFRESH_SKEW_MS;
+  return (): Effect.Effect<RefreshStoredSessionResult, never, R1 | R2 | R3> =>
+    deps.semaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const storedOpt = yield* deps.readStored();
+        if (Option.isNone(storedOpt)) {
+          return { _tag: "not_signed_in" } as const;
+        }
+        const stored = storedOpt.value;
+        const nowMs = yield* Clock.currentTimeMillis;
+        if (stored.expiresAt > nowMs + skewMs) {
+          return { _tag: "ok", config: stored } as const;
+        }
+        const refreshedOpt = yield* deps.refreshRemote(stored);
+        if (Option.isNone(refreshedOpt)) {
+          return { _tag: "expired" } as const;
+        }
+        const refreshedAtMs = yield* Clock.currentTimeMillis;
+        const next: L7ConnectStoredConfig = {
+          ...stored,
+          accessToken: refreshedOpt.value.accessToken,
+          refreshToken: refreshedOpt.value.refreshToken,
+          expiresAt: refreshedAtMs + refreshedOpt.value.expiresInSec * 1000,
+          user: refreshedOpt.value.user ?? stored.user,
+        };
+        yield* deps.writeStored(next);
+        return { _tag: "ok", config: next } as const;
+      }),
+    );
+}
+
+const refreshRemoteSession = Effect.fn("L7ConnectLocalApi.refreshRemoteSession")(function* (
   stored: L7ConnectStoredConfig,
 ) {
-  const nowMs = yield* Clock.currentTimeMillis;
-  if (stored.expiresAt > nowMs + 30_000) {
-    return stored;
-  }
   const refreshResOpt = yield* postJson(`${stored.serverUrl}/v1/auth/refresh`, {
     refresh_token: stored.refreshToken,
   });
@@ -230,17 +320,34 @@ const ensureFreshStoredSession = Effect.fn("L7ConnectLocalApi.ensureFreshStoredS
     !refreshJson?.access_token ||
     !refreshJson.refresh_token
   ) {
-    return stored;
+    return Option.none();
   }
-  const refreshed: L7ConnectStoredConfig = {
-    ...stored,
+  return Option.some({
     accessToken: refreshJson.access_token,
     refreshToken: refreshJson.refresh_token,
-    expiresAt: nowMs + (refreshJson.expires_in ?? 900) * 1000,
-    user: refreshJson.user ?? stored.user,
-  };
-  yield* writeStoredConfig(stateDir, refreshed);
-  return refreshed;
+    expiresInSec: refreshJson.expires_in ?? 900,
+    ...(refreshJson.user ? { user: refreshJson.user } : {}),
+  });
+});
+
+const refreshStoredSession = Effect.fn("L7ConnectLocalApi.refreshStoredSession")(function* (
+  stateDir: string,
+) {
+  const refresh = makeSingleFlightSessionRefresher({
+    semaphore: refreshSemaphore,
+    readStored: () => readStoredConfig(stateDir),
+    writeStored: (next) => writeStoredConfig(stateDir, next),
+    refreshRemote: refreshRemoteSession,
+  });
+  return yield* refresh();
+});
+
+const ensureFreshStoredSession = Effect.fn("L7ConnectLocalApi.ensureFreshStoredSession")(function* (
+  stateDir: string,
+  fallback: L7ConnectStoredConfig,
+) {
+  const refreshed = yield* refreshStoredSession(stateDir);
+  return refreshed._tag === "ok" ? refreshed.config : fallback;
 });
 
 export const layer = Layer.mergeAll(
@@ -249,10 +356,10 @@ export const layer = Layer.mergeAll(
     "/api/l7-connect/config",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isDirectLocalRequest(request)) {
+      const config = yield* ServerConfig.ServerConfig;
+      if (!isDirectLocalRequest(request, buildTrustedLocalOrigins(config))) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
-      const config = yield* ServerConfig.ServerConfig;
       const cloudLink = yield* CloudLink.CloudLink;
       const storedOpt = yield* readStoredConfig(config.stateDir);
       const stored = Option.getOrNull(storedOpt);
@@ -277,7 +384,8 @@ export const layer = Layer.mergeAll(
     "/api/l7-connect/login",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isDirectLocalRequest(request)) {
+      const config = yield* ServerConfig.ServerConfig;
+      if (!isDirectLocalRequest(request, buildTrustedLocalOrigins(config))) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
       if (!hasJsonContentType(request)) {
@@ -331,7 +439,6 @@ export const layer = Layer.mergeAll(
         );
       }
 
-      const config = yield* ServerConfig.ServerConfig;
       const nowMs = yield* Clock.currentTimeMillis;
       const stored: L7ConnectStoredConfig = {
         serverUrl: normalizedUrl,
@@ -466,40 +573,18 @@ export const layer = Layer.mergeAll(
     "/api/l7-connect/refresh",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isDirectLocalRequest(request)) {
+      const config = yield* ServerConfig.ServerConfig;
+      if (!isDirectLocalRequest(request, buildTrustedLocalOrigins(config))) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
-      const config = yield* ServerConfig.ServerConfig;
-      const storedOpt = yield* readStoredConfig(config.stateDir);
-      if (Option.isNone(storedOpt)) {
+      const refreshed = yield* refreshStoredSession(config.stateDir);
+      if (refreshed._tag === "not_signed_in") {
         return jsonResponse({ error: "not signed in" }, 401);
       }
-      const stored = storedOpt.value;
-      const refreshResOpt = yield* postJson(`${stored.serverUrl}/v1/auth/refresh`, {
-        refresh_token: stored.refreshToken,
-      });
-      const refreshJson = Option.isSome(refreshResOpt)
-        ? Option.getOrUndefined(
-            yield* decodeAuthResponse(refreshResOpt.value.text).pipe(Effect.option),
-          )
-        : undefined;
-      if (
-        Option.isNone(refreshResOpt) ||
-        !refreshResOpt.value.ok ||
-        !refreshJson?.access_token ||
-        !refreshJson.refresh_token
-      ) {
+      if (refreshed._tag === "expired") {
         return jsonResponse({ error: "session expired" }, 401);
       }
-      const nowMs = yield* Clock.currentTimeMillis;
-      const next: L7ConnectStoredConfig = {
-        ...stored,
-        accessToken: refreshJson.access_token,
-        refreshToken: refreshJson.refresh_token,
-        expiresAt: nowMs + (refreshJson.expires_in ?? 900) * 1000,
-        user: refreshJson.user ?? stored.user,
-      };
-      yield* writeStoredConfig(config.stateDir, next);
+      const next = refreshed.config;
       return jsonResponse({
         accessToken: next.accessToken,
         expiresAt: next.expiresAt,
@@ -514,7 +599,8 @@ export const layer = Layer.mergeAll(
     "/api/l7-connect/policy",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isDirectLocalRequest(request)) {
+      const config = yield* ServerConfig.ServerConfig;
+      if (!isDirectLocalRequest(request, buildTrustedLocalOrigins(config))) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
       if (!hasJsonContentType(request)) {
@@ -525,7 +611,6 @@ export const layer = Layer.mergeAll(
       if (Option.isNone(payloadOpt)) {
         return jsonResponse({ error: "invalid json" }, 400);
       }
-      const config = yield* ServerConfig.ServerConfig;
       const storedOpt = yield* readStoredConfig(config.stateDir);
       if (Option.isNone(storedOpt)) {
         return jsonResponse({ error: "not signed in" }, 401);
@@ -585,10 +670,10 @@ export const layer = Layer.mergeAll(
     "/api/l7-connect/logout",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isDirectLocalRequest(request)) {
+      const config = yield* ServerConfig.ServerConfig;
+      if (!isDirectLocalRequest(request, buildTrustedLocalOrigins(config))) {
         return jsonResponse({ error: "local loopback access required" }, 403);
       }
-      const config = yield* ServerConfig.ServerConfig;
       const cloudLink = yield* CloudLink.CloudLink;
       const storedOpt = yield* readStoredConfig(config.stateDir);
       if (Option.isSome(storedOpt)) {

@@ -14,12 +14,16 @@ import {
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
 import { isElectron } from "../env";
-import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary/target";
+import {
+  PrimaryEnvironmentDisabledError,
+  resolvePrimaryEnvironmentHttpUrl,
+} from "../environments/primary/target";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isPageInView } from "../lib/documentActivity";
 import { runtime } from "../lib/runtime";
@@ -33,6 +37,144 @@ const HOSTED_STORAGE_KEY = "l7code:connect-session:v1";
 const AUTO_CONNECTED_STORAGE_KEY = "l7code:connect-auto-added:v1";
 const CLIENT_ID_STORAGE_KEY = "l7code:connect-client-id:v1";
 const DISCOVERY_POLL_INTERVAL_MS = 30_000;
+const HOST_HYDRATE_INITIAL_RETRY_MS = 1_000;
+const HOST_HYDRATE_MAX_RETRY_MS = 15_000;
+const HOST_HYDRATE_MAX_ATTEMPTS = 10;
+const isPrimaryEnvironmentDisabledError = Schema.is(PrimaryEnvironmentDisabledError);
+
+export type HostHydrateAttemptResult = "hydrated" | "retry" | "stop";
+
+export function resolveHostRefreshFallbackToken(input: {
+  readonly status: number;
+  readonly activeAccessToken: string | null;
+  readonly activeExpiresAt: number;
+  readonly nowMs: number;
+}): string | null {
+  if (input.status === 401) return null;
+  return input.activeAccessToken && input.activeExpiresAt > input.nowMs
+    ? input.activeAccessToken
+    : null;
+}
+
+export function createHostHydrateController(deps: {
+  readonly attempt: (isCurrent: () => boolean) => Promise<HostHydrateAttemptResult>;
+  readonly scheduleTimer: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  readonly clearTimer: (timer: ReturnType<typeof setTimeout>) => void;
+  readonly initialRetryMs?: number;
+  readonly maxRetryMs?: number;
+  readonly maxAttempts?: number;
+}) {
+  const initialRetryMs = deps.initialRetryMs ?? HOST_HYDRATE_INITIAL_RETRY_MS;
+  const maxRetryMs = deps.maxRetryMs ?? HOST_HYDRATE_MAX_RETRY_MS;
+  const maxAttempts = deps.maxAttempts ?? HOST_HYDRATE_MAX_ATTEMPTS;
+
+  let generation = 0;
+  let settledFromServer = false;
+  let lastOutcome: HostHydrateAttemptResult | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryCount = 0;
+  let currentRun: Promise<void> | null = null;
+  let queuedRun: Promise<void> | null = null;
+  let queuedMode: "none" | "if-unsettled" | "explicit" = "none";
+
+  const clearRetry = (): void => {
+    if (retryTimer !== null) {
+      deps.clearTimer(retryTimer);
+      retryTimer = null;
+    }
+    retryCount = 0;
+  };
+
+  const scheduleRetry = (): void => {
+    if (settledFromServer || retryTimer !== null || retryCount >= maxAttempts) {
+      return;
+    }
+    const delayMs = Math.min(initialRetryMs * 2 ** retryCount, maxRetryMs);
+    retryCount += 1;
+    retryTimer = deps.scheduleTimer(() => {
+      retryTimer = null;
+      if (!settledFromServer) {
+        void enqueue("if-unsettled");
+      }
+    }, delayMs);
+  };
+
+  const run = async (): Promise<void> => {
+    const capturedGeneration = generation;
+    const isCurrent = () => capturedGeneration === generation;
+    const outcome = await deps.attempt(isCurrent);
+    if (!isCurrent()) return;
+    lastOutcome = outcome;
+    if (outcome === "hydrated") {
+      settledFromServer = true;
+      clearRetry();
+      return;
+    }
+    if (outcome === "stop") {
+      clearRetry();
+      return;
+    }
+    if (outcome === "retry") {
+      scheduleRetry();
+    }
+  };
+
+  const startRun = (): Promise<void> => {
+    const runPromise = run().finally(() => {
+      if (currentRun === runPromise) {
+        currentRun = null;
+      }
+    });
+    currentRun = runPromise;
+    return runPromise;
+  };
+
+  const enqueue = (mode: "explicit" | "if-unsettled"): Promise<void> => {
+    if (currentRun === null) {
+      if (mode === "if-unsettled" && settledFromServer) {
+        return Promise.resolve();
+      }
+      return startRun();
+    }
+    if (mode === "explicit" || queuedMode === "none") {
+      queuedMode = mode;
+    }
+    if (queuedRun === null) {
+      queuedRun = currentRun.then(() => {
+        const modeToRun = queuedMode;
+        queuedMode = "none";
+        queuedRun = null;
+        if (modeToRun === "explicit") {
+          return startRun();
+        }
+        if (modeToRun === "if-unsettled" && !settledFromServer && lastOutcome === "retry") {
+          return startRun();
+        }
+        return undefined;
+      });
+    }
+    return queuedRun;
+  };
+
+  return {
+    hydrate(): Promise<void> {
+      return enqueue("explicit");
+    },
+    onPrimaryEnvironmentReady(): Promise<void> {
+      return enqueue("if-unsettled");
+    },
+    markSettled(): void {
+      generation += 1;
+      settledFromServer = true;
+      lastOutcome = "hydrated";
+      queuedMode = "none";
+      clearRetry();
+    },
+    isSettled(): boolean {
+      return settledFromServer;
+    },
+  };
+}
 
 function readOrCreateWebClientId(): string {
   try {
@@ -209,6 +351,9 @@ function ensureDiscoverySubscription(): void {
     autoConnectDiscoveredEnvironments();
   });
   appAtomRegistry.subscribe(primaryEnvironmentIdAtom, () => {
+    if (state.mode === "host" && appAtomRegistry.get(primaryEnvironmentIdAtom) !== null) {
+      hostHydrateController.onPrimaryEnvironmentReady();
+    }
     autoConnectDiscoveredEnvironments();
   });
 }
@@ -301,7 +446,14 @@ async function readFreshAccessToken(): Promise<string | null> {
     try {
       if (state.mode === "host") {
         const res = await fetch(localApiUrl("/api/l7-connect/refresh"), { method: "POST" });
-        if (!res.ok) return activeAccessToken;
+        if (!res.ok) {
+          return resolveHostRefreshFallbackToken({
+            status: res.status,
+            activeAccessToken,
+            activeExpiresAt,
+            nowMs: nowMillis(),
+          });
+        }
         const data = (await res.json()) as {
           accessToken?: string;
           expiresAt?: number;
@@ -375,12 +527,12 @@ function syncManagedRelayBinding(): void {
   }
 }
 
-export async function hydrateL7ConnectSession(): Promise<void> {
-  const mode = detectMode();
-  setState({ mode });
-  if (mode === "host") {
+const hostHydrateController = createHostHydrateController({
+  attempt: async (isCurrent): Promise<HostHydrateAttemptResult> => {
+    ensureDiscoverySubscription();
     try {
       const res = await fetch(localApiUrl("/api/l7-connect/config"), { cache: "no-store" });
+      if (!isCurrent()) return "stop";
       if (res.ok) {
         const data = (await res.json()) as {
           configured?: boolean;
@@ -393,6 +545,7 @@ export async function hydrateL7ConnectSession(): Promise<void> {
           linked?: boolean;
           tunnelConnected?: boolean;
         };
+        if (!isCurrent()) return "stop";
         activeAccessToken = data.accessToken ?? null;
         activeExpiresAt = data.expiresAt ?? 0;
         setState({
@@ -407,12 +560,29 @@ export async function hydrateL7ConnectSession(): Promise<void> {
           error: null,
         });
         syncManagedRelayBinding();
-        return;
+        return "hydrated";
       }
-    } catch {
-      // Local host API unavailable (e.g. remote host opened via browser); fall through to hydrated state.
+      setState({ hydrated: true });
+      if (res.status >= 500) {
+        return "retry";
+      }
+      return "stop";
+    } catch (error) {
+      if (!isCurrent()) return "stop";
+      // Local host API may still be booting when desktop opens the window; retry until ready.
+      setState({ hydrated: true });
+      return isPrimaryEnvironmentDisabledError(error) ? "stop" : "retry";
     }
-    setState({ hydrated: true });
+  },
+  scheduleTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimer: (timer) => clearTimeout(timer),
+});
+
+export async function hydrateL7ConnectSession(): Promise<void> {
+  const mode = detectMode();
+  setState({ mode });
+  if (mode === "host") {
+    await hostHydrateController.hydrate();
     return;
   }
 
@@ -489,6 +659,7 @@ export async function signInL7Connect(input: {
       }
       activeAccessToken = data.accessToken;
       activeExpiresAt = data.expiresAt ?? nowMillis() + 900_000;
+      hostHydrateController.markSettled();
       setState({
         busy: false,
         error: null,
@@ -578,6 +749,7 @@ export async function signOutL7Connect(): Promise<void> {
   setState({ busy: true, error: null });
   try {
     if (state.mode === "host") {
+      hostHydrateController.markSettled();
       await fetch(localApiUrl("/api/l7-connect/logout"), { method: "POST" }).catch(() => undefined);
     } else if (state.serverUrl && activeRefreshToken) {
       await l7Logout({ serverUrl: state.serverUrl, refreshToken: activeRefreshToken });
