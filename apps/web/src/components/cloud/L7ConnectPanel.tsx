@@ -284,6 +284,10 @@ export function L7ConnectHostedSteps() {
   const l7 = useL7ConnectState();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<EnvironmentId>>(() => new Set());
 
+  if (!l7.hydrated) {
+    return null;
+  }
+
   if (!l7.configured || !l7.user) {
     return (
       <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 text-left shadow-sm">

@@ -26,9 +26,11 @@ export function SheetCloseButton(props: SheetCloseButtonProps) {
 export function SheetHeader(props: SheetHeaderProps) {
   return (
     <>
-      <SheetDismissGuard dismissDisabled={props.dismissDisabled} />
       {props.presentation !== "inline" ? (
-        <NativeSheetHeader {...props} />
+        <>
+          <SheetDismissGuard dismissDisabled={props.dismissDisabled} />
+          <NativeSheetHeader {...props} />
+        </>
       ) : (
         <InlineSheetHeader {...props} />
       )}
@@ -164,15 +166,25 @@ function InlineSheetHeader(props: SheetHeaderProps) {
   const trailing =
     props.trailing || confirm || props.actions?.length ? (
       <View className="flex-row items-center gap-2">
-        {props.actions?.map((action) => (
-          <IconButton
-            key={action.accessibilityLabel}
-            icon={action.icon}
-            accessibilityLabel={action.accessibilityLabel}
-            disabled={action.disabled || action.loading}
-            onPress={action.onPress}
-          />
-        ))}
+        {props.actions?.map((action) =>
+          action.loading ? (
+            <View
+              key={action.accessibilityLabel}
+              accessibilityLabel={action.accessibilityLabel}
+              className="size-10 items-center justify-center"
+            >
+              <AppActivityIndicator color={action.tintColor} />
+            </View>
+          ) : (
+            <IconButton
+              key={action.accessibilityLabel}
+              icon={action.icon}
+              accessibilityLabel={action.accessibilityLabel}
+              disabled={action.disabled}
+              onPress={action.onPress}
+            />
+          ),
+        )}
         {props.trailing}
         {confirm}
       </View>

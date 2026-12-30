@@ -279,6 +279,12 @@ export async function signOutMobileL7Connect(): Promise<void> {
   }
 }
 
+export function clearMobileL7ConnectError(): void {
+  if (state.error !== null) {
+    setState({ error: null });
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
