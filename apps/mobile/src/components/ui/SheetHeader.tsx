@@ -63,7 +63,7 @@ function NativeSheetHeader(props: SheetHeaderProps) {
           unstable_headerSubtitle: props.subtitle,
         }}
       />
-      <Toolbar placement="left">
+      <Toolbar placement={props.closeOnRight ? "right" : "left"}>
         <Toolbar.Button
           icon="xmark"
           accessibilityLabel={dismissLabel}
@@ -192,7 +192,7 @@ function InlineSheetHeader(props: SheetHeaderProps) {
 
   return (
     <View className="flex-row items-center gap-3 px-4 pt-3 pb-3">
-      {close}
+      {props.closeOnRight ? null : close}
       <View className="min-w-0 flex-1 gap-1">
         <AppText numberOfLines={1} className="text-base font-t3-bold text-foreground">
           {props.title}
@@ -208,6 +208,7 @@ function InlineSheetHeader(props: SheetHeaderProps) {
         ) : null}
       </View>
       {trailing}
+      {props.closeOnRight ? close : null}
     </View>
   );
 }

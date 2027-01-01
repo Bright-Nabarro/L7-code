@@ -70,6 +70,8 @@ export interface ConnectorFacts {
   readonly protocol: string | null;
   /** When this tunnel last connected, or was configured if later. Restarts alone keep it. */
   readonly connectedOrConfiguredAt: Effect.Effect<number>;
+  /** Whether the tunnel connected, or was configured again, since these facts were read. */
+  readonly tunnelChanged: Effect.Effect<boolean>;
 }
 
 export interface CloudManagedEndpointRecoveryRequest {
@@ -979,7 +981,8 @@ export const make = Effect.gen(function* () {
               Effect.andThen(Effect.all([Ref.get(activeRef), Clock.currentTimeMillis])),
               Effect.tap(([active, now]) =>
                 active === connector
-                  ? Ref.update(connectedOrConfiguredAtRef, (at) => Math.max(at, now))
+                  ? // Always moves, so `tunnelChanged` holds when the clock steps back.
+                    Ref.update(connectedOrConfiguredAtRef, (at) => Math.max(at + 1, now))
                   : Effect.void,
               ),
               // Covers our forced HTTP/2 and cloudflared's own fallback under `auto`. A connector
@@ -1400,6 +1403,9 @@ export const make = Effect.gen(function* () {
     );
 
   const inspectConnector = Effect.gen(function* () {
+    const connectedOrConfiguredAt = Ref.get(connectedOrConfiguredAtRef);
+    const inspectedAt = yield* connectedOrConfiguredAt;
+    const tunnelChanged = Effect.map(connectedOrConfiguredAt, (at) => at !== inspectedAt);
     const activeSelfHosted = yield* Ref.get(activeSelfHostedRef);
     if (activeSelfHosted) {
       return {
@@ -1408,7 +1414,8 @@ export const make = Effect.gen(function* () {
         hostname: null,
         origin: activeSelfHosted.localOrigin,
         protocol: "l7mux/v1",
-        connectedOrConfiguredAt: Ref.get(connectedOrConfiguredAtRef),
+        connectedOrConfiguredAt,
+        tunnelChanged,
       } satisfies ConnectorFacts;
     }
     const active = yield* Ref.get(activeRef);
@@ -1417,7 +1424,6 @@ export const make = Effect.gen(function* () {
     }
     const pid = Number(active.child.pid);
     const protocol = yield* Ref.get(active.protocol);
-    const connectedOrConfiguredAt = Ref.get(connectedOrConfiguredAtRef);
     if (!(yield* Deferred.isDone(active.metricsAddress))) {
       return {
         pid,
@@ -1426,6 +1432,7 @@ export const make = Effect.gen(function* () {
         origin: null,
         protocol,
         connectedOrConfiguredAt,
+        tunnelChanged,
       } satisfies ConnectorFacts;
     }
     const metricsUrl = `http://${yield* Deferred.await(active.metricsAddress)}`;
@@ -1444,6 +1451,7 @@ export const make = Effect.gen(function* () {
       origin: hostnameRule?.service ?? null,
       protocol,
       connectedOrConfiguredAt,
+      tunnelChanged,
     } satisfies ConnectorFacts;
   });
 
