@@ -55,6 +55,7 @@ import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 const ALL_PROJECTS_SCOPE_VALUE = "all";
 const TAG_HEADER_PREFIX = "\0tag-header:";
 const TAG_ITEM_PREFIX = "\0tag-item:";
+const UNTAGGED_SECTION_KEY = "\u0001untagged";
 
 const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -201,11 +202,28 @@ export function SidebarProjectScopeMenu({
     tagsByProjectKey.set(project.projectKey, getGroupTags(project));
   }
   const partitioned = partitionProjectsByTags(orderedProjects, {
-    isPinned: (project) => project.pinned,
+    isPinned: (project) => Boolean(project.pinned || project.isScratch),
     getTags: (project) => tagsByProjectKey.get(project.projectKey) ?? [],
   });
-  const tagSectionByName = new Map(
-    partitioned.tagSections.map((section) => [section.tag, section] as const),
+  const untaggedLabel = gt`Untagged`;
+  const collapsibleSections = [
+    ...partitioned.tagSections.map((section) => ({
+      key: section.tag,
+      label: section.tag,
+      projects: section.projects,
+    })),
+    ...(partitioned.untagged.length > 0
+      ? [
+          {
+            key: UNTAGGED_SECTION_KEY,
+            label: untaggedLabel,
+            projects: partitioned.untagged,
+          },
+        ]
+      : []),
+  ];
+  const tagSectionByKey = new Map(
+    collapsibleSections.map((section) => [section.key, section] as const),
   );
 
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
@@ -216,16 +234,15 @@ export function SidebarProjectScopeMenu({
         ADD_PROJECT_SCOPE_ITEM_VALUE,
         ALL_PROJECTS_SCOPE_VALUE,
         ...partitioned.pinned.map((project) => project.projectKey),
-        ...partitioned.tagSections.flatMap((section) => {
-          const headerKey = makeTagHeaderKey(section.tag);
-          const expanded = projectTagExpandedByName[section.tag] ?? false;
+        ...collapsibleSections.flatMap((section) => {
+          const headerKey = makeTagHeaderKey(section.key);
+          const expanded = projectTagExpandedByName[section.key] ?? false;
           if (!expanded) return [headerKey];
           return [
             headerKey,
-            ...section.projects.map((project) => makeTagItemKey(section.tag, project.projectKey)),
+            ...section.projects.map((project) => makeTagItemKey(section.key, project.projectKey)),
           ];
         }),
-        ...partitioned.untagged.map((project) => project.projectKey),
       ];
 
   const projectScopeKeySet: ReadonlySet<string> = hasPopupContent
@@ -255,7 +272,15 @@ export function SidebarProjectScopeMenu({
               return true;
             }
             const tags = tagsByProjectKey.get(project.projectKey) ?? [];
-            return tags.some((tag) => baseFilter.contains(tag.normalize("NFC"), normalizedQuery));
+            if (tags.some((tag) => baseFilter.contains(tag.normalize("NFC"), normalizedQuery))) {
+              return true;
+            }
+            return (
+              tags.length === 0 &&
+              !project.isScratch &&
+              !project.pinned &&
+              baseFilter.contains(untaggedLabel.normalize("NFC"), normalizedQuery)
+            );
           })
           .map((project) => project.projectKey);
 
@@ -265,7 +290,7 @@ export function SidebarProjectScopeMenu({
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
     const tagHeader = parseTagHeaderKey(key);
-    if (tagHeader !== null) return tagHeader;
+    if (tagHeader !== null) return tagSectionByKey.get(tagHeader)?.label ?? tagHeader;
     const projectKey = resolveProjectKeyFromItemKey(key);
     return projectGroupByScopeKey.get(projectKey)?.displayName ?? key;
   };
@@ -299,7 +324,7 @@ export function SidebarProjectScopeMenu({
   };
 
   const selectTagProjects = (tag: string, additive: boolean) => {
-    const section = tagSectionByName.get(tag);
+    const section = tagSectionByKey.get(tag);
     if (!section || section.projects.length === 0) return;
     const tagProjectKeys = section.projects.map((project) => project.projectKey);
     const allSelected = tagProjectKeys.every((key) => projectScopeKeySet.has(key));
@@ -537,7 +562,8 @@ export function SidebarProjectScopeMenu({
             }
             const tagHeader = parseTagHeaderKey(key);
             if (tagHeader !== null) {
-              const section = tagSectionByName.get(tagHeader);
+              const section = tagSectionByKey.get(tagHeader);
+              const sectionLabel = section?.label ?? tagHeader;
               const count = section?.projects.length ?? 0;
               const expanded = projectTagExpandedByName[tagHeader] ?? false;
               const allTagSelected =
@@ -581,9 +607,9 @@ export function SidebarProjectScopeMenu({
                   </ProjectScopeRowIcon>
                   <span
                     className="min-w-0 truncate text-xs font-medium text-muted-foreground"
-                    dir={textDirection(tagHeader)}
+                    dir={textDirection(sectionLabel)}
                   >
-                    {tagHeader}
+                    {sectionLabel}
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">
                     {count}
@@ -594,7 +620,7 @@ export function SidebarProjectScopeMenu({
                       variant="ghost-muted"
                       tabIndex={-1}
                       aria-hidden="true"
-                      title={gt`Filter by tag ${{ tag: tagHeader }}`}
+                      title={gt`Filter by tag ${{ tag: sectionLabel }}`}
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
                         event.preventDefault();

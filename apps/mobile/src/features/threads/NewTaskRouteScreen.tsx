@@ -724,18 +724,48 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                     );
                   })}
 
-                  {partitionedScopes.untagged.length > 0 ? (
-                    <View className="gap-1.5">
-                      <Text className="px-2 font-t3-semibold text-xs text-foreground-muted">
-                        <T>Untagged</T>
-                      </Text>
-                      <View collapsable={false} className={cardClassName}>
-                        {partitionedScopes.untagged.map((scope, index) =>
-                          renderScopeRow(scope, index, "untagged:"),
-                        )}
-                      </View>
-                    </View>
-                  ) : null}
+                  {partitionedScopes.untagged.length > 0
+                    ? (() => {
+                        const untaggedKey = "\u0001untagged";
+                        const expanded = expandedTags[untaggedKey] ?? false;
+                        return (
+                          <View className="gap-1.5">
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded }}
+                              onPress={() => toggleTagSection(untaggedKey)}
+                              className="flex-row items-center gap-2 px-2 py-1"
+                            >
+                              <SymbolView
+                                name={expanded ? "chevron.down" : "chevron.right"}
+                                size={13}
+                                tintColorClassName="accent-icon-muted"
+                                type="monochrome"
+                              />
+                              <SymbolView
+                                name="tag"
+                                size={13}
+                                tintColorClassName="accent-icon-muted"
+                                type="monochrome"
+                              />
+                              <Text className="min-w-0 flex-1 font-t3-semibold text-xs text-foreground-muted">
+                                <T>Untagged</T>
+                              </Text>
+                              <Text className="text-xs text-foreground-muted">
+                                {partitionedScopes.untagged.length}
+                              </Text>
+                            </Pressable>
+                            {expanded ? (
+                              <View collapsable={false} className={cardClassName}>
+                                {partitionedScopes.untagged.map((scope, index) =>
+                                  renderScopeRow(scope, index, "untagged:"),
+                                )}
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })()
+                    : null}
                 </View>
               );
             })()

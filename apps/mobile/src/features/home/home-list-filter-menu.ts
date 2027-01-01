@@ -45,6 +45,7 @@ export interface HomeListFilterMenuProject {
   readonly key: string;
   readonly label: string;
   readonly pinned?: boolean;
+  readonly isScratch?: boolean;
   readonly tags?: readonly string[];
 }
 
@@ -94,7 +95,7 @@ export function buildHomeListFilterMenuItems(
 
   if (props.projects.length > 0) {
     const partitioned = partitionProjectsByTags(props.projects, {
-      isPinned: (project) => project.pinned === true,
+      isPinned: (project) => project.pinned === true || project.isScratch === true,
       getTags: (project) => project.tags ?? [],
     });
     const toProjectItem = (project: HomeListFilterMenuProject, idPrefix = "project:") => ({
@@ -104,6 +105,7 @@ export function buildHomeListFilterMenuItems(
       onPress: () => props.onProjectChange(project.key),
     });
 
+    const untaggedLabel = resolve(msg("Untagged"));
     const projectMenuItems: AppBarMenuItem[] = !partitioned.hasAnyTags
       ? [
           {
@@ -130,7 +132,18 @@ export function buildHomeListFilterMenuItems(
               toProjectItem(project, `project-tag:${section.tag}:`),
             ),
           })),
-          ...partitioned.untagged.map((project) => toProjectItem(project)),
+          ...(partitioned.untagged.length > 0
+            ? [
+                {
+                  id: "project-tag:\u0001untagged",
+                  title: `${untaggedLabel} (${partitioned.untagged.length})`,
+                  icon: "tag",
+                  items: partitioned.untagged.map((project) =>
+                    toProjectItem(project, "project-tag:\u0001untagged:"),
+                  ),
+                },
+              ]
+            : []),
         ];
 
     items.push({

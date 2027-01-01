@@ -1047,6 +1047,7 @@ export function HomeScreen(props: HomeScreenProps) {
             key: scope.key,
             label: scope.title,
             pinned: scope.pinned,
+            isScratch: scope.projects.every((project) => project.isScratch === true),
             tags: getGroupTags(scope.projectRefs),
           }))}
           selectedEnvironmentId={props.selectedEnvironmentId}
