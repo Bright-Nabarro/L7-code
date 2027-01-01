@@ -233,12 +233,12 @@ export function SidebarProjectScopeMenu({
     : EMPTY_STRING_SET;
 
   const selectedKey =
-    projectScopeKeys.length > 1
-      ? null
-      : (visibleKeys.find(
-          (key) =>
-            resolveProjectKeyFromItemKey(key) === (projectScopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE),
-        ) ?? ALL_PROJECTS_SCOPE_VALUE);
+    projectScopeKeys.length === 0
+      ? ALL_PROJECTS_SCOPE_VALUE
+      : projectScopeKeys.length > 1
+        ? null
+        : (visibleKeys.find((key) => resolveProjectKeyFromItemKey(key) === projectScopeKeys[0]) ??
+          null);
 
   const initialSelectedIndex =
     hasPopupContent && projectScopeKeys.length > 0
@@ -599,7 +599,6 @@ export function SidebarProjectScopeMenu({
                       onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        suppressNextScopeChangeRef.current = true;
                         selectTagProjects(tagHeader, event.shiftKey);
                         if (!event.shiftKey) {
                           dispatchMenu({ type: "open-changed", open: false });

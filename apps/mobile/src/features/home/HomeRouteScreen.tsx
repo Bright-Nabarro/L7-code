@@ -56,7 +56,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
-import { useMobileProjectTags } from "../../hooks/useProjectTags";
+import { useMobileProjectTagLookup } from "../../hooks/useProjectTags";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -171,7 +171,7 @@ export function HomeRouteScreen() {
       ),
     [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
-  const { getGroupTags } = useMobileProjectTags();
+  const getGroupTags = useMobileProjectTagLookup();
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
       scopes: projectScopes,

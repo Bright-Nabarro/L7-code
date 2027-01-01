@@ -17,6 +17,7 @@ import {
   type CommandPaletteGroup,
   type CommandPaletteItemPin,
   type CommandPaletteProject,
+  enumerateCommandPaletteItems,
   ITEM_ICON_CLASS,
   newThreadNoProjectIndex,
 } from "./CommandPalette.logic";
@@ -32,6 +33,65 @@ export interface CommandPaletteProjectLocation {
 }
 
 export const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
+
+const TAG_ITEM_VALUE_MARKER = "::tag:";
+
+function baseProjectItemValue(value: string): string {
+  const markerIndex = value.indexOf(TAG_ITEM_VALUE_MARKER);
+  return markerIndex >= 0 ? value.slice(0, markerIndex) : value;
+}
+
+export function isNewThreadInProjectGroup(
+  groupValue: string,
+  newThreadInGroupValue: string,
+): boolean {
+  return (
+    groupValue === newThreadInGroupValue ||
+    groupValue.startsWith(`${newThreadInGroupValue}:tag:`) ||
+    groupValue === `${newThreadInGroupValue}:untagged`
+  );
+}
+
+/** Assign `thread.jump.1..9` sequentially across displayed project picker groups, skipping duplicates. */
+export function renumberNewThreadInProjectGroups(
+  groups: ReadonlyArray<CommandPaletteGroup>,
+  newThreadInGroupValue: string,
+  excludedValues: ReadonlySet<string>,
+): CommandPaletteGroup[] {
+  const firstOccurrenceItems: CommandPaletteActionItem[] = [];
+  const seenBaseValues = new Set<string>();
+
+  for (const group of groups) {
+    if (!isNewThreadInProjectGroup(group.value, newThreadInGroupValue)) continue;
+    for (const item of group.items) {
+      if (item.kind !== "action" || excludedValues.has(item.value)) continue;
+      const baseValue = baseProjectItemValue(item.value);
+      if (seenBaseValues.has(baseValue)) continue;
+      seenBaseValues.add(baseValue);
+      firstOccurrenceItems.push(item);
+    }
+  }
+
+  if (firstOccurrenceItems.length === 0) return [...groups];
+
+  const numberedByItemValue = new Map(
+    enumerateCommandPaletteItems(firstOccurrenceItems).map((item) => [item.value, item] as const),
+  );
+
+  return groups.map((group) => {
+    if (!isNewThreadInProjectGroup(group.value, newThreadInGroupValue)) return group;
+    return {
+      ...group,
+      items: group.items.map((item) => {
+        if (item.kind !== "action" || excludedValues.has(item.value)) return item;
+        const numbered = numberedByItemValue.get(item.value);
+        if (numbered) return numbered;
+        const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
+        return itemWithoutShortcut;
+      }),
+    };
+  });
+}
 
 interface ProjectItemsInput {
   readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
@@ -254,7 +314,7 @@ export function buildTaggedNewThreadInProjectGroups(input: {
       const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
       return {
         ...(alreadyShown ? itemWithoutShortcut : item),
-        value: `${item.value}::tag:${section.tag}`,
+        value: `${item.value}${TAG_ITEM_VALUE_MARKER}${section.tag}`,
       };
     });
     groups.push({

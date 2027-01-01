@@ -18,7 +18,7 @@ import {
   pickableProjectGroups,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
-import { useMobileProjectTags } from "../../hooks/useProjectTags";
+import { useMobileProjectTagLookup } from "../../hooks/useProjectTags";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
@@ -218,7 +218,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const screenTitle = incomingShare ? gt`Start a task` : gt`Choose project`;
   const projectEmptyState = deriveProjectEmptyState(catalogState, m);
   const serverConfigs = useServerConfigs();
-  const { getGroupTags } = useMobileProjectTags();
+  const getGroupTags = useMobileProjectTagLookup();
   const [expandedTags, setExpandedTags] = useState<Readonly<Record<string, boolean>>>({});
   const listScopes = pickableProjectGroups(projectScopes).filter(
     (scope) =>

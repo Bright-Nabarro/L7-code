@@ -267,6 +267,7 @@ import {
   buildProjectSearchItems,
   buildTaggedNewThreadInProjectGroups,
   NEW_THREAD_NO_PROJECT_VALUE,
+  renumberNewThreadInProjectGroups,
 } from "./CommandPaletteProjectItems";
 import { useProjectTags } from "../hooks/useProjectTags";
 import {
@@ -2271,21 +2272,12 @@ function OpenCommandPaletteDialog(props: {
       phraseValues: new Set(phrases?.items.map((item) => item.value)),
     });
   };
-  // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
-  const filteredGroups = searchedGroups.map((group) => {
-    if (group.value !== NEW_THREAD_IN_GROUP) return group;
-    const jumpItems = new Map(
-      enumerateCommandPaletteItems(
-        group.items.filter(
-          (item): item is CommandPaletteActionItem =>
-            item.kind === "action" &&
-            item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
-            item.value !== addProjectAction.value,
-        ),
-      ).map((item) => [item.value, item] as const),
-    );
-    return { ...group, items: group.items.map((item) => jumpItems.get(item.value) ?? item) };
-  });
+  // Jump shortcuts number unique project rows across all displayed project picker groups.
+  const filteredGroups = renumberNewThreadInProjectGroups(
+    searchedGroups,
+    NEW_THREAD_IN_GROUP,
+    new Set([NEW_THREAD_NO_PROJECT_VALUE, addProjectAction.value]),
+  );
 
   function captureProjectViewCurrent(): () => boolean {
     const palette = useCommandPaletteStore.getState();

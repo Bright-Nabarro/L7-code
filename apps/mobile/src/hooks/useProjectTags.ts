@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   collectAllProjectTags,
@@ -12,31 +13,85 @@ import {
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { IsoDateTime, type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, useMessages } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
-import { useServerConfigs } from "../state/entities";
-import { serverEnvironment } from "../state/server";
-import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session";
+import { appAtomRegistry } from "../state/atom-registry";
+import { connectedEnvironmentIdsAtom, environmentPresentations } from "../state/presentation";
+import { environmentServerConfigsAtom, serverEnvironment } from "../state/server";
+import { environmentSession, readEnvironmentScope, sessionHasScope } from "../state/session";
 import { useAtomCommand } from "../state/use-atom-command";
+
+const projectTagsByEnvironmentAtom = Atom.make((get) => {
+  const serverConfigs = get(environmentServerConfigsAtom);
+  const map = new Map<EnvironmentId, ProjectTagsByProjectId | undefined>();
+  for (const [environmentId, config] of serverConfigs) {
+    map.set(environmentId, config.settings.l7ProjectTags);
+  }
+  return map;
+}).pipe(
+  Atom.withEquality(
+    (
+      left: ReadonlyMap<EnvironmentId, ProjectTagsByProjectId | undefined>,
+      right: ReadonlyMap<EnvironmentId, ProjectTagsByProjectId | undefined>,
+    ) => {
+      if (left.size !== right.size) return false;
+      for (const [id, value] of left) {
+        if (!right.has(id) || right.get(id) !== value) return false;
+      }
+      return true;
+    },
+  ),
+  Atom.withLabel("mobile-project-tags-by-environment"),
+);
+
+const writableConnectedEnvironmentIdsAtom = Atom.make((get) => {
+  const connectedIds = get(connectedEnvironmentIdsAtom);
+  const writable = new Set<EnvironmentId>();
+  for (const environmentId of connectedIds) {
+    const presentation = get(environmentPresentations.presentationAtom(environmentId));
+    if (presentation?.connection.phase !== "connected" || presentation.serverConfig === null) {
+      continue;
+    }
+    if (
+      sessionHasScope(
+        get(environmentSession.sessionStateAtom(environmentId)),
+        AuthSettingsWriteScope,
+      )
+    ) {
+      writable.add(environmentId);
+    }
+  }
+  return writable;
+}).pipe(
+  Atom.withEquality((left: ReadonlySet<EnvironmentId>, right: ReadonlySet<EnvironmentId>) => {
+    if (left.size !== right.size) return false;
+    for (const id of left) {
+      if (!right.has(id)) return false;
+    }
+    return true;
+  }),
+  Atom.withLabel("mobile-project-tags-writable-environments"),
+);
+
+/** Read-only lookup for list and picker screens; avoids permission/command subscriptions on hot paths. */
+export function useMobileProjectTagLookup() {
+  const tagsByEnvironmentId = useAtomValue(projectTagsByEnvironmentAtom);
+  return (memberRefs: ReadonlyArray<ScopedProjectRef>): string[] =>
+    resolveProjectGroupTags(memberRefs, tagsByEnvironmentId);
+}
 
 export function useMobileProjectTags(
   memberRefLists?: ReadonlyArray<ReadonlyArray<ScopedProjectRef>>,
 ) {
   const m = useMessages();
-  const serverConfigs = useServerConfigs();
+  const tagsByEnvironmentId = useAtomValue(projectTagsByEnvironmentAtom);
+  const writableEnvironmentIds = useAtomValue(writableConnectedEnvironmentIdsAtom);
   const persistSettings = useAtomCommand(serverEnvironment.updateSettings, {
     label: "project tags update",
     reportFailure: false,
   });
-
-  const tagsByEnvironmentId = new Map<EnvironmentId, ProjectTagsByProjectId | undefined>();
-  for (const [environmentId, config] of serverConfigs) {
-    tagsByEnvironmentId.set(environmentId, config.settings.l7ProjectTags);
-  }
-
-  const envRefs = [...tagsByEnvironmentId.keys()].map((environmentId) => ({ environmentId }));
-  const writableEnvironmentIds = useEnvironmentsWithScope(envRefs, AuthSettingsWriteScope);
 
   const getGroupTags = (memberRefs: ReadonlyArray<ScopedProjectRef>): string[] =>
     resolveProjectGroupTags(memberRefs, tagsByEnvironmentId);
@@ -58,10 +113,7 @@ export function useMobileProjectTags(
   })();
 
   const canEditProjectTags = (memberRefs: ReadonlyArray<ScopedProjectRef>): boolean =>
-    memberRefs.some(
-      (ref) =>
-        serverConfigs.has(ref.environmentId) && writableEnvironmentIds.has(ref.environmentId),
-    );
+    memberRefs.some((ref) => writableEnvironmentIds.has(ref.environmentId));
 
   const setProjectGroupTags = async (
     memberRefs: ReadonlyArray<ScopedProjectRef>,
@@ -70,9 +122,15 @@ export function useMobileProjectTags(
     const normalized = normalizeProjectTags(rawTags);
     const updatedAt = IsoDateTime.make(new Date().toISOString());
 
+    // Write only to currently connected, writable environments; offline machines are skipped cleanly.
     const projectIdsByEnvironment = new Map<EnvironmentId, ProjectId[]>();
     for (const ref of memberRefs) {
-      if (!serverConfigs.has(ref.environmentId)) continue;
+      const presentation = appAtomRegistry.get(
+        environmentPresentations.presentationAtom(ref.environmentId),
+      );
+      if (presentation?.connection.phase !== "connected" || presentation.serverConfig === null) {
+        continue;
+      }
       if (!readEnvironmentScope(ref.environmentId, AuthSettingsWriteScope)) continue;
       const list = projectIdsByEnvironment.get(ref.environmentId);
       if (list) list.push(ref.projectId);

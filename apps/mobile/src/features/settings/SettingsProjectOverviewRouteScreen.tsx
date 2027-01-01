@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/Button";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import * as Dialog from "../../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
+import { isScratchProject, planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -32,6 +32,7 @@ import { useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useServerConfigs } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentShell } from "../../state/shell";
@@ -169,8 +170,12 @@ function ProjectOverviewContent(props: {
   const [isSaving, setIsSaving] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const [isSavingTags, setIsSavingTags] = useState(false);
+  const serverConfigs = useServerConfigs();
   const allMembers = props.group.members.map((member) => member.project);
   const allMemberRefs = props.group.memberProjectRefs;
+  const isScratchGroup = allMembers.every((member) =>
+    isScratchProject(member, serverConfigs.get(member.environmentId)?.scratchWorkspaceRoot),
+  );
   const { allTags, getGroupTags, canEditProjectTags, setProjectGroupTags } = useMobileProjectTags();
   const projectTags = getGroupTags(allMemberRefs);
   const canEditTags = canEditProjectTags(allMemberRefs);
@@ -437,90 +442,95 @@ function ProjectOverviewContent(props: {
         </View>
       </SettingsSection>
 
-      <SettingsSection title={gt`Tags`}>
-        <View className="gap-3 p-4">
-          {projectTags.length > 0 ? (
-            <View className="flex-row flex-wrap gap-2">
-              {projectTags.map((tag) => (
-                <Pressable
-                  key={tag}
-                  accessibilityRole="button"
-                  accessibilityLabel={gt`Remove tag ${{ tag }}`}
-                  disabled={!canEditTags || isSavingTags}
-                  onPress={() => void saveTags(projectTags.filter((item) => item !== tag))}
-                  className="flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 disabled:opacity-40"
-                >
-                  <SymbolView
-                    name="tag"
-                    size={12}
-                    tintColorClassName="accent-icon-muted"
-                    type="monochrome"
-                  />
-                  <Text className="font-t3-medium text-xs text-foreground">{tag}</Text>
-                  <SymbolView
-                    name="xmark"
-                    size={11}
-                    tintColorClassName="accent-icon-muted"
-                    type="monochrome"
-                  />
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <Text className="text-sm text-foreground-muted">
-              <T>No tags yet. Tags sync across connected machines.</T>
-            </Text>
-          )}
-          <View className="flex-row items-center gap-2">
-            <AppTextInput
-              accessibilityLabel={gt`Add tag`}
-              placeholder={gt`Add tag...`}
-              maxLength={PROJECT_TAG_MAX_LENGTH}
-              className="min-h-11 min-w-0 flex-1 rounded-xl border-continuous bg-card px-3 text-base text-foreground"
-              value={tagDraft}
-              onChangeText={setTagDraft}
-              onSubmitEditing={commitTagDraft}
-              returnKeyType="done"
-              editable={canEditTags && !isSavingTags && !atTagLimit}
-            />
-            <Button
-              label={gt`Add`}
-              tone="secondary"
-              disabled={
-                !canEditTags || isSavingTags || atTagLimit || normalizeProjectTag(tagDraft) === null
-              }
-              onPress={commitTagDraft}
-            />
-          </View>
-          {tagSuggestions.length > 0 ? (
-            <View className="gap-1.5">
-              <Text className="text-xs font-t3-medium text-foreground-muted">
-                <T>Existing tags</T>
-              </Text>
+      {!isScratchGroup ? (
+        <SettingsSection title={gt`Tags`}>
+          <View className="gap-3 p-4">
+            {projectTags.length > 0 ? (
               <View className="flex-row flex-wrap gap-2">
-                {tagSuggestions.map((tag) => (
+                {projectTags.map((tag) => (
                   <Pressable
                     key={tag}
                     accessibilityRole="button"
-                    accessibilityLabel={gt`Add tag ${{ tag }}`}
-                    disabled={!canEditTags || isSavingTags || atTagLimit}
-                    onPress={() => void saveTags(normalizeProjectTags([...projectTags, tag]))}
-                    className="flex-row items-center gap-1 rounded-full border border-border bg-card px-3 py-1 disabled:opacity-40"
+                    accessibilityLabel={gt`Remove tag ${{ tag }}`}
+                    disabled={!canEditTags || isSavingTags}
+                    onPress={() => void saveTags(projectTags.filter((item) => item !== tag))}
+                    className="flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 disabled:opacity-40"
                   >
                     <SymbolView
-                      name="plus"
+                      name="tag"
+                      size={12}
+                      tintColorClassName="accent-icon-muted"
+                      type="monochrome"
+                    />
+                    <Text className="font-t3-medium text-xs text-foreground">{tag}</Text>
+                    <SymbolView
+                      name="xmark"
                       size={11}
                       tintColorClassName="accent-icon-muted"
                       type="monochrome"
                     />
-                    <Text className="text-xs text-foreground-muted">{tag}</Text>
                   </Pressable>
                 ))}
               </View>
+            ) : (
+              <Text className="text-sm text-foreground-muted">
+                <T>No tags yet. Tags sync across connected machines.</T>
+              </Text>
+            )}
+            <View className="flex-row items-center gap-2">
+              <AppTextInput
+                accessibilityLabel={gt`Add tag`}
+                placeholder={gt`Add tag...`}
+                maxLength={PROJECT_TAG_MAX_LENGTH}
+                className="min-h-11 min-w-0 flex-1 rounded-xl border-continuous bg-card px-3 text-base text-foreground"
+                value={tagDraft}
+                onChangeText={setTagDraft}
+                onSubmitEditing={commitTagDraft}
+                returnKeyType="done"
+                editable={canEditTags && !isSavingTags && !atTagLimit}
+              />
+              <Button
+                label={gt`Add`}
+                tone="secondary"
+                disabled={
+                  !canEditTags ||
+                  isSavingTags ||
+                  atTagLimit ||
+                  normalizeProjectTag(tagDraft) === null
+                }
+                onPress={commitTagDraft}
+              />
             </View>
-          ) : null}
-        </View>
-      </SettingsSection>
+            {tagSuggestions.length > 0 ? (
+              <View className="gap-1.5">
+                <Text className="text-xs font-t3-medium text-foreground-muted">
+                  <T>Existing tags</T>
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {tagSuggestions.map((tag) => (
+                    <Pressable
+                      key={tag}
+                      accessibilityRole="button"
+                      accessibilityLabel={gt`Add tag ${{ tag }}`}
+                      disabled={!canEditTags || isSavingTags || atTagLimit}
+                      onPress={() => void saveTags(normalizeProjectTags([...projectTags, tag]))}
+                      className="flex-row items-center gap-1 rounded-full border border-border bg-card px-3 py-1 disabled:opacity-40"
+                    >
+                      <SymbolView
+                        name="plus"
+                        size={11}
+                        tintColorClassName="accent-icon-muted"
+                        type="monochrome"
+                      />
+                      <Text className="text-xs text-foreground-muted">{tag}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </SettingsSection>
+      ) : null}
 
       {canOrganize ? (
         <SettingsSection title={gt`Organize`}>
