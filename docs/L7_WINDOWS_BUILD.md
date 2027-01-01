@@ -24,14 +24,17 @@ The packaged Windows app is completely isolated from vanilla T3 Code:
 pnpm run dist:l7:win:x64
 ```
 
-Or with explicit version / update feed options:
+Or with explicit version / update feed / embedded WSL Linux runtime options:
 
 ```powershell
 pwsh -NoProfile -File scripts/build-l7-windows.ps1 `
   -Version 0.1.18 `
   -UpdateRepo Bright-Nabarro/L7-code `
+  -WslRuntime C:\Users\<user>\.l7\linux-out\t3-0.1.18-linux-x64.tar.gz `
   -OutDir release/desktop
 ```
+
+Passing `-WslRuntime` (or setting `T3CODE_DESKTOP_WSL_RUNTIME`) embeds `resources/wsl-runtime.tar.gz` + `.sha256` with Linux x64 native bindings (`node-pty`, `@yuuang/ffi-rs-linux-x64-gnu`, etc.) so WSL backends unpack a self-contained Linux runtime on every upgrade instead of falling back to Windows `server.asar`.
 
 ## Output Artifacts
 

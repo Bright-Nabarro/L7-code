@@ -3,6 +3,7 @@ param(
   [string]$Version = "",
   [string]$UpdateRepo = "Bright-Nabarro/L7-code",
   [string]$OutDir = "release/desktop",
+  [string]$WslRuntime = "",
   [switch]$SkipBuild,
   [switch]$SkipResourceMonitorBuild,
   [switch]$VerboseBuild
@@ -76,6 +77,14 @@ try {
   )
   if ($Version) {
     $argsList += @("--build-version", $Version)
+  }
+  if ($WslRuntime) {
+    if (-not (Test-Path -LiteralPath $WslRuntime)) {
+      throw "Missing WSL runtime archive at $WslRuntime"
+    }
+    $resolvedWslRuntime = (Resolve-Path -LiteralPath $WslRuntime).Path
+    Write-Host "[l7-win] Bundling WSL Linux runtime: $resolvedWslRuntime"
+    $argsList += @("--wsl-runtime", $resolvedWslRuntime)
   }
   if ($SkipBuild) {
     $argsList += "--skip-build"
