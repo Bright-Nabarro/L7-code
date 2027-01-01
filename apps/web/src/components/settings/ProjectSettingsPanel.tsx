@@ -6,6 +6,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useProjectGroupUpdate, type ProjectGroupUpdate } from "../../hooks/useProjectGroupUpdate";
+import { useProjectTags } from "../../hooks/useProjectTags";
 import { useRemoveProjectMembers } from "../../hooks/useRemoveProjectMembers";
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
@@ -24,6 +25,7 @@ import {
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { refreshProjectFaviconUrl } from "../../state/assets";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { ProjectTagsEditor } from "../ProjectTagsDialog";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -294,6 +296,32 @@ function ProjectDetail({
       : undefined;
 
   const { updateProjectGroup, canOrganizeProjectGroup } = useProjectGroupUpdate();
+  const { allTags, getGroupTags, canEditProjectTags, setProjectGroupTags } = useProjectTags();
+  const projectTags = getGroupTags({
+    memberProjectRefs: allMembers.map((m) => ({ environmentId: m.environmentId, projectId: m.id })),
+  });
+  const canEditTags =
+    !group.isScratch &&
+    canEditProjectTags({
+      memberProjectRefs: allMembers.map((m) => ({
+        environmentId: m.environmentId,
+        projectId: m.id,
+      })),
+    });
+  const [isSavingTags, setIsSavingTags] = useState(false);
+  const saveTags = async (nextTags: string[]) => {
+    setIsSavingTags(true);
+    await setProjectGroupTags(
+      {
+        memberProjectRefs: allMembers.map((m) => ({
+          environmentId: m.environmentId,
+          projectId: m.id,
+        })),
+      },
+      nextTags,
+    );
+    setIsSavingTags(false);
+  };
   const updateAllMembers = (
     input: ProjectGroupUpdate | ((member: SidebarProjectGroupMember) => ProjectGroupUpdate),
     failureTitle: string,
@@ -572,6 +600,21 @@ function ProjectDetail({
               </div>
             }
           />
+          {!group.isScratch ? (
+            <SettingsRow
+              title={gt`Tags`}
+              description={gt`Group this workspace in project pickers. Syncs across connected machines.`}
+            >
+              <div className="pt-1 pb-2">
+                <ProjectTagsEditor
+                  tags={projectTags}
+                  allTags={allTags}
+                  disabled={!canEditTags || isSavingTags}
+                  onChange={(nextTags) => void saveTags(nextTags)}
+                />
+              </div>
+            </SettingsRow>
+          ) : null}
           {canOrganize ? (
             <>
               <SettingsRow

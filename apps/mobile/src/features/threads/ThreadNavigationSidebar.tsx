@@ -83,6 +83,7 @@ import {
   buildHomeListFilterMenuItems,
   homeListFilterEnvironments,
 } from "../home/home-list-filter-menu";
+import { useMobileProjectTags } from "../../hooks/useProjectTags";
 import {
   buildHomeProjectScopes,
   homeProjectDisplayNamesByKey,
@@ -258,6 +259,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       ),
     [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
   );
+  const { getGroupTags } = useMobileProjectTags();
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
       scopes: projectScopes,
@@ -268,6 +270,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   ).map((scope) => ({
     key: scope.key,
     label: scope.title,
+    pinned: scope.pinned,
+    tags: getGroupTags(scope.projectRefs),
   }));
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),

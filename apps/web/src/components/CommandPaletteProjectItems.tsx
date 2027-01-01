@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
 import { mSource, T, useGT } from "gt-react";
 import { MessageSquareDashedIcon } from "lucide-react";
@@ -13,6 +14,7 @@ import {
   buildCommandPaletteProjectMetadata,
   buildProjectActionItems,
   type CommandPaletteActionItem,
+  type CommandPaletteGroup,
   type CommandPaletteItemPin,
   type CommandPaletteProject,
   ITEM_ICON_CLASS,
@@ -33,9 +35,18 @@ export const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
 interface ProjectItemsInput {
   readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
+  readonly tagsByProjectKey?: ReadonlyMap<string, readonly string[]>;
   readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
   readonly runProject: (project: CommandPaletteProject) => Promise<void>;
   readonly pin?: (project: CommandPaletteProject) => CommandPaletteItemPin | null;
+}
+
+function projectTagsFor(
+  input: Pick<ProjectItemsInput, "projectGroupByTargetKey" | "tagsByProjectKey">,
+  project: Pick<Project, "environmentId" | "id">,
+): readonly string[] {
+  const group = input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
+  return group ? (input.tagsByProjectKey?.get(group.projectKey) ?? []) : [];
 }
 
 /** A grouped project shows a nested checkout's icon when its own has none, as the sidebar does. */
@@ -65,14 +76,16 @@ export function buildProjectSearchItems(
   return buildProjectActionItems({
     projects: input.projects,
     valuePrefix: "project",
-    searchTerms: (project) =>
-      buildCommandPaletteProjectMetadata(
+    searchTerms: (project) => [
+      ...buildCommandPaletteProjectMetadata(
         {
           projects: membersOf(project),
           locationByEnvironmentId: input.locationByEnvironmentId,
         },
         resolve,
       ).searchTerms,
+      ...projectTagsFor(input, project),
+    ],
     renderDescription: (project) => {
       const members = membersOf(project);
       const metadata = buildCommandPaletteProjectMetadata(
@@ -140,6 +153,7 @@ export function buildNewThreadInProjectItems(
           return pathTerm ? [member.title, pathTerm] : [member.title];
         }) ?? []),
         ...(location ? [location.label] : []),
+        ...projectTagsFor(input, project),
       ];
     },
     renderDescription: (project) => (
@@ -147,6 +161,7 @@ export function buildNewThreadInProjectItems(
         location={input.locationByEnvironmentId.get(project.environmentId)}
         workspaceRoot={project.workspaceRoot}
         current={input.currentProjectKey === `${project.environmentId}:${project.id}`}
+        tags={projectTagsFor(input, project)}
       />
     ),
     icon: projectFaviconIcon(input),
@@ -163,10 +178,114 @@ export function buildNewThreadInProjectItems(
   });
 }
 
+/** Group the project picker by workspace tags when any project has tags; keep Current/Pinned at top. */
+export function buildTaggedNewThreadInProjectGroups(input: {
+  readonly items: ReadonlyArray<CommandPaletteActionItem>;
+  readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
+  readonly tagsByProjectKey: ReadonlyMap<string, readonly string[]>;
+  readonly currentProjectKey: string | null;
+  readonly newThreadInGroupValue: string;
+  readonly emptyFallbackItem: CommandPaletteActionItem;
+  readonly labels: {
+    readonly projects: string;
+    readonly untagged: string;
+  };
+}): CommandPaletteGroup[] {
+  if (input.items.length === 0) {
+    return [
+      {
+        value: input.newThreadInGroupValue,
+        label: input.labels.projects,
+        items: [input.emptyFallbackItem],
+      },
+    ];
+  }
+
+  const targetKeyOf = (item: CommandPaletteActionItem) =>
+    item.value.startsWith("new-thread-in:") ? item.value.slice("new-thread-in:".length) : null;
+
+  const projectItems = input.items.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE);
+  const noProjectItem =
+    input.items.find((item) => item.value === NEW_THREAD_NO_PROJECT_VALUE) ?? null;
+
+  const partitioned = partitionProjectsByTags(projectItems, {
+    isPinned: (item) => {
+      const targetKey = targetKeyOf(item);
+      if (targetKey === null) return false;
+      if (targetKey === input.currentProjectKey) return true;
+      return input.projectGroupByTargetKey.get(targetKey)?.pinned === true;
+    },
+    getTags: (item) => {
+      const targetKey = targetKeyOf(item);
+      if (targetKey === null) return [];
+      const group = input.projectGroupByTargetKey.get(targetKey);
+      return group ? (input.tagsByProjectKey.get(group.projectKey) ?? []) : [];
+    },
+  });
+
+  if (!partitioned.hasAnyTags) {
+    return [
+      {
+        value: input.newThreadInGroupValue,
+        label: input.labels.projects,
+        items: input.items,
+      },
+    ];
+  }
+
+  const topItems: CommandPaletteActionItem[] = [...partitioned.pinned];
+  if (noProjectItem !== null) topItems.push(noProjectItem);
+  const topValues = new Set(topItems.map((item) => item.value));
+  const seenTagValues = new Set<string>(topValues);
+
+  const groups: CommandPaletteGroup[] = [];
+  if (topItems.length > 0) {
+    groups.push({
+      value: input.newThreadInGroupValue,
+      label: input.labels.projects,
+      items: topItems,
+    });
+  }
+
+  for (const section of partitioned.tagSections) {
+    const sectionItems = section.projects.map((item) => {
+      const alreadyShown = seenTagValues.has(item.value);
+      seenTagValues.add(item.value);
+      const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
+      return {
+        ...(alreadyShown ? itemWithoutShortcut : item),
+        value: `${item.value}::tag:${section.tag}`,
+      };
+    });
+    groups.push({
+      value:
+        groups.length === 0
+          ? input.newThreadInGroupValue
+          : `${input.newThreadInGroupValue}:tag:${section.tag}`,
+      label: section.tag,
+      items: sectionItems,
+    });
+  }
+
+  if (partitioned.untagged.length > 0) {
+    groups.push({
+      value:
+        groups.length === 0
+          ? input.newThreadInGroupValue
+          : `${input.newThreadInGroupValue}:untagged`,
+      label: input.labels.untagged,
+      items: partitioned.untagged,
+    });
+  }
+
+  return groups;
+}
+
 function ProjectLocationDescription(props: {
   readonly location: CommandPaletteProjectLocation | undefined;
   readonly workspaceRoot: string;
   readonly current?: boolean;
+  readonly tags?: readonly string[];
 }) {
   const gt = useGT();
   const location: CommandPaletteProjectLocation = props.location ?? {
@@ -200,6 +319,22 @@ function ProjectLocationDescription(props: {
       <span dir="ltr" className="min-w-0 flex-1 truncate">
         {props.workspaceRoot}
       </span>
+      {props.tags && props.tags.length > 0 ? (
+        <span className="ml-1 hidden shrink-0 items-center gap-1 sm:inline-flex">
+          {props.tags.slice(0, 2).map((tag) => (
+            <span
+              key={tag}
+              className="max-w-20 truncate rounded bg-secondary px-1.5 py-0.5 text-3xs font-medium text-muted-foreground"
+              dir="auto"
+            >
+              {tag}
+            </span>
+          ))}
+          {props.tags.length > 2 ? (
+            <span className="text-3xs text-muted-foreground">+{props.tags.length - 2}</span>
+          ) : null}
+        </span>
+      ) : null}
     </span>
   );
 }

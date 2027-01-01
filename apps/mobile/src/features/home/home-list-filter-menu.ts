@@ -1,4 +1,5 @@
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import * as Arr from "effect/Array";
@@ -43,6 +44,8 @@ export function homeListFilterEnvironments(
 export interface HomeListFilterMenuProject {
   readonly key: string;
   readonly label: string;
+  readonly pinned?: boolean;
+  readonly tags?: readonly string[];
 }
 
 export function buildHomeListFilterMenuItems(
@@ -90,23 +93,50 @@ export function buildHomeListFilterMenuItems(
   ];
 
   if (props.projects.length > 0) {
+    const partitioned = partitionProjectsByTags(props.projects, {
+      isPinned: (project) => project.pinned === true,
+      getTags: (project) => project.tags ?? [],
+    });
+    const toProjectItem = (project: HomeListFilterMenuProject, idPrefix = "project:") => ({
+      id: `${idPrefix}${project.key}`,
+      title: project.label,
+      selected: props.selectedProjectKey === project.key,
+      onPress: () => props.onProjectChange(project.key),
+    });
+
+    const projectMenuItems: AppBarMenuItem[] = !partitioned.hasAnyTags
+      ? [
+          {
+            id: "project:all",
+            title: resolve(msg("All projects")),
+            selected: props.selectedProjectKey === null,
+            onPress: () => props.onProjectChange(null),
+          },
+          ...props.projects.map((project) => toProjectItem(project)),
+        ]
+      : [
+          {
+            id: "project:all",
+            title: resolve(msg("All projects")),
+            selected: props.selectedProjectKey === null,
+            onPress: () => props.onProjectChange(null),
+          },
+          ...partitioned.pinned.map((project) => toProjectItem(project)),
+          ...partitioned.tagSections.map((section) => ({
+            id: `project-tag:${section.tag}`,
+            title: `${section.tag} (${section.projects.length})`,
+            icon: "tag",
+            items: section.projects.map((project) =>
+              toProjectItem(project, `project-tag:${section.tag}:`),
+            ),
+          })),
+          ...partitioned.untagged.map((project) => toProjectItem(project)),
+        ];
+
     items.push({
       id: "project",
       title: resolve(msg({ context: "filter menu heading" })`Project`),
-      items: [
-        {
-          id: "project:all",
-          title: resolve(msg("All projects")),
-          selected: props.selectedProjectKey === null,
-          onPress: () => props.onProjectChange(null),
-        },
-        ...props.projects.map((project) => ({
-          id: `project:${project.key}`,
-          title: project.label,
-          selected: props.selectedProjectKey === project.key,
-          onPress: () => props.onProjectChange(project.key),
-        })),
-      ],
+      items: projectMenuItems,
     });
   }
 

@@ -1,10 +1,20 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { part, plural, T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  ListFilterIcon,
+  SettingsIcon,
+  TagIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -17,14 +27,17 @@ import {
 
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
+import { useProjectTags } from "~/hooks/useProjectTags";
 import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
+import { useUiStateStore } from "~/uiStateStore";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
+import { openProjectTagsDialog } from "../ProjectTagsDialog";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
 import { Button } from "../ui/button";
@@ -40,12 +53,36 @@ import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
+const TAG_HEADER_PREFIX = "\0tag-header:";
+const TAG_ITEM_PREFIX = "\0tag-item:";
 
 const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 function identityKey(value: string) {
   return value;
+}
+
+function makeTagHeaderKey(tag: string): string {
+  return `${TAG_HEADER_PREFIX}${tag}`;
+}
+
+function parseTagHeaderKey(key: string): string | null {
+  return key.startsWith(TAG_HEADER_PREFIX) ? key.slice(TAG_HEADER_PREFIX.length) : null;
+}
+
+function makeTagItemKey(tag: string, projectKey: string): string {
+  return `${TAG_ITEM_PREFIX}${tag}\0${projectKey}`;
+}
+
+function resolveProjectKeyFromItemKey(key: string): string {
+  if (!key.startsWith(TAG_ITEM_PREFIX)) return key;
+  const separatorIndex = key.indexOf("\0", TAG_ITEM_PREFIX.length);
+  return separatorIndex === -1 ? key : key.slice(separatorIndex + 1);
+}
+
+function isTagNestedItemKey(key: string): boolean {
+  return key.startsWith(TAG_ITEM_PREFIX);
 }
 
 function ProjectScopeRowIcon(props: {
@@ -135,23 +172,61 @@ export function SidebarProjectScopeMenu({
   const hasPopupContent = menuState.open || popupMounted;
   const baseFilter = ComboboxPrimitive.useFilter();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+  const { getGroupTags, canEditProjectTags } = useProjectTags(scopeGroups);
+  const projectTagExpandedByName = useUiStateStore((store) => store.projectTagExpandedByName);
+  const setProjectTagExpanded = useUiStateStore((store) => store.setProjectTagExpanded);
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
 
-  // Keeping string keys available while closed lets Base UI track selectedIndex before open
-  // without allocating row maps or search sets.
-  const baseKeys: readonly string[] = [
-    ADD_PROJECT_SCOPE_ITEM_VALUE,
-    ALL_PROJECTS_SCOPE_VALUE,
-    ...scopeGroups.map((project) => project.projectKey),
-  ];
   const projectGroupByScopeKey: ReadonlyMap<string, SidebarProjectSnapshot> = hasPopupContent
     ? new Map(scopeGroups.map((project) => [project.projectKey, project] as const))
     : EMPTY_PROJECT_GROUP_MAP;
 
-  // Pinning from a row keeps rows in place while the menu is open.
-  const orderedKeys = useOrderWhileOpen(baseKeys, identityKey, hasPopupContent);
+  // Pinning from a row keeps base project order stable while the menu is open.
+  const orderedProjectKeys = useOrderWhileOpen(
+    scopeGroups.map((project) => project.projectKey),
+    identityKey,
+    hasPopupContent,
+  );
+  const orderedProjects = hasPopupContent
+    ? orderedProjectKeys.flatMap((key) => {
+        const project = projectGroupByScopeKey.get(key);
+        return project ? [project] : [];
+      })
+    : scopeGroups;
+
+  const tagsByProjectKey = new Map<string, readonly string[]>();
+  for (const project of orderedProjects) {
+    tagsByProjectKey.set(project.projectKey, getGroupTags(project));
+  }
+  const partitioned = partitionProjectsByTags(orderedProjects, {
+    isPinned: (project) => project.pinned,
+    getTags: (project) => tagsByProjectKey.get(project.projectKey) ?? [],
+  });
+  const tagSectionByName = new Map(
+    partitioned.tagSections.map((section) => [section.tag, section] as const),
+  );
+
+  // Keeping string keys available while closed lets Base UI track selectedIndex before open
+  // without allocating row maps or search sets.
+  const visibleKeys: readonly string[] = !partitioned.hasAnyTags
+    ? [ADD_PROJECT_SCOPE_ITEM_VALUE, ALL_PROJECTS_SCOPE_VALUE, ...orderedProjectKeys]
+    : [
+        ADD_PROJECT_SCOPE_ITEM_VALUE,
+        ALL_PROJECTS_SCOPE_VALUE,
+        ...partitioned.pinned.map((project) => project.projectKey),
+        ...partitioned.tagSections.flatMap((section) => {
+          const headerKey = makeTagHeaderKey(section.tag);
+          const expanded = projectTagExpandedByName[section.tag] ?? false;
+          if (!expanded) return [headerKey];
+          return [
+            headerKey,
+            ...section.projects.map((project) => makeTagItemKey(section.tag, project.projectKey)),
+          ];
+        }),
+        ...partitioned.untagged.map((project) => project.projectKey),
+      ];
 
   const projectScopeKeySet: ReadonlySet<string> = hasPopupContent
     ? new Set(projectScopeKeys)
@@ -160,31 +235,39 @@ export function SidebarProjectScopeMenu({
   const selectedKey =
     projectScopeKeys.length > 1
       ? null
-      : (orderedKeys.find((key) => key === (projectScopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE)) ??
-        ALL_PROJECTS_SCOPE_VALUE);
+      : (visibleKeys.find(
+          (key) =>
+            resolveProjectKeyFromItemKey(key) === (projectScopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE),
+        ) ?? ALL_PROJECTS_SCOPE_VALUE);
 
   const initialSelectedIndex =
-    hasPopupContent && projectScopeKeys.length > 0 ? orderedKeys.indexOf(projectScopeKeys[0]!) : -1;
+    hasPopupContent && projectScopeKeys.length > 0
+      ? visibleKeys.findIndex((key) => resolveProjectKeyFromItemKey(key) === projectScopeKeys[0])
+      : -1;
 
   const normalizedQuery = hasPopupContent ? menuState.query.trim().normalize("NFC") : "";
   const filteredKeys: readonly string[] =
     !hasPopupContent || normalizedQuery.length === 0
-      ? orderedKeys
-      : orderedKeys.filter((key) => {
-          if (key === ALL_PROJECTS_SCOPE_VALUE || key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
-            return false;
-          }
-          const project = projectGroupByScopeKey.get(key);
-          return (
-            project !== undefined &&
-            baseFilter.contains(project.displayName.normalize("NFC"), normalizedQuery)
-          );
-        });
+      ? visibleKeys
+      : orderedProjects
+          .filter((project) => {
+            if (baseFilter.contains(project.displayName.normalize("NFC"), normalizedQuery)) {
+              return true;
+            }
+            const tags = tagsByProjectKey.get(project.projectKey) ?? [];
+            return tags.some((tag) => baseFilter.contains(tag.normalize("NFC"), normalizedQuery));
+          })
+          .map((project) => project.projectKey);
+
+  const comboboxItems = normalizedQuery.length > 0 ? filteredKeys : visibleKeys;
 
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
-    return projectGroupByScopeKey.get(key)?.displayName ?? key;
+    const tagHeader = parseTagHeaderKey(key);
+    if (tagHeader !== null) return tagHeader;
+    const projectKey = resolveProjectKeyFromItemKey(key);
+    return projectGroupByScopeKey.get(projectKey)?.displayName ?? key;
   };
 
   const pinShortcutLabel = hasPopupContent
@@ -203,6 +286,36 @@ export function SidebarProjectScopeMenu({
     onOpenProjectSettings(projectGroup);
   };
 
+  const handleEditProjectTags = (
+    event: ReactMouseEvent<HTMLElement>,
+    projectGroup: SidebarProjectSnapshot,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    suppressNextScopeChangeRef.current = true;
+    combobox.clearHighlight();
+    dispatchMenu({ type: "open-changed", open: false });
+    openProjectTagsDialog(projectGroup);
+  };
+
+  const selectTagProjects = (tag: string, additive: boolean) => {
+    const section = tagSectionByName.get(tag);
+    if (!section || section.projects.length === 0) return;
+    const tagProjectKeys = section.projects.map((project) => project.projectKey);
+    const allSelected = tagProjectKeys.every((key) => projectScopeKeySet.has(key));
+    if (additive) {
+      if (allSelected) {
+        const tagSet = new Set(tagProjectKeys);
+        onSetProjectScopeKeys(projectScopeKeys.filter((key) => !tagSet.has(key)));
+      } else {
+        onSetProjectScopeKeys([...new Set([...projectScopeKeys, ...tagProjectKeys])]);
+      }
+      return;
+    }
+    const exactMatch = allSelected && projectScopeKeys.length === tagProjectKeys.length;
+    onSetProjectScopeKeys(exactMatch ? [] : tagProjectKeys);
+  };
+
   const commitKeySelection = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
       dispatchMenu({ type: "open-changed", open: false });
@@ -211,9 +324,10 @@ export function SidebarProjectScopeMenu({
     }
     if (key === ALL_PROJECTS_SCOPE_VALUE) {
       onSetProjectScopeKeys([]);
-    } else {
-      onSetProjectScopeKeys([key]);
+      return;
     }
+    const projectKey = resolveProjectKeyFromItemKey(key);
+    onSetProjectScopeKeys([projectKey]);
   };
 
   const listExtraData = {
@@ -223,11 +337,13 @@ export function SidebarProjectScopeMenu({
     environmentMachineById,
     pinShortcutLabel,
     scopeGroups,
+    projectTagExpandedByName,
+    tagsByProjectKey,
   };
 
   return (
     <Combobox
-      items={orderedKeys}
+      items={comboboxItems}
       filteredItems={filteredKeys}
       autoHighlight
       virtualized
@@ -255,6 +371,17 @@ export function SidebarProjectScopeMenu({
           return;
         }
         if (!key) return;
+        const tagHeader = parseTagHeaderKey(key);
+        if (tagHeader !== null) {
+          eventDetails.cancel();
+          if (eventDetails.event instanceof MouseEvent && eventDetails.event.shiftKey) {
+            selectTagProjects(tagHeader, true);
+          } else {
+            const expanded = projectTagExpandedByName[tagHeader] ?? false;
+            setProjectTagExpanded(tagHeader, !expanded);
+          }
+          return;
+        }
         if (
           key !== ADD_PROJECT_SCOPE_ITEM_VALUE &&
           key !== ALL_PROJECTS_SCOPE_VALUE &&
@@ -263,7 +390,7 @@ export function SidebarProjectScopeMenu({
         ) {
           // Canceling skips Base UI's commit, which would freeze the search query, and its close.
           eventDetails.cancel();
-          onToggleProjectScopeKey(key);
+          onToggleProjectScopeKey(resolveProjectKeyFromItemKey(key));
           return;
         }
         commitKeySelection(key);
@@ -338,7 +465,9 @@ export function SidebarProjectScopeMenu({
               return;
             }
             const scopeKey = combobox.getHighlightedKey();
-            const project = scopeKey ? projectGroupByScopeKey.get(scopeKey) : null;
+            const highlightedTag = scopeKey ? parseTagHeaderKey(scopeKey) : null;
+            const resolvedScopeKey = scopeKey ? resolveProjectKeyFromItemKey(scopeKey) : null;
+            const project = resolvedScopeKey ? projectGroupByScopeKey.get(resolvedScopeKey) : null;
             // The thread pin shortcut pins the highlighted project here.
             if (
               project &&
@@ -352,6 +481,11 @@ export function SidebarProjectScopeMenu({
             }
             if (event.ctrlKey || event.altKey || event.metaKey) return;
             if (event.shiftKey && event.key === "Enter") {
+              if (highlightedTag !== null) {
+                event.preventDefault();
+                selectTagProjects(highlightedTag, true);
+                return;
+              }
               if (!project) return;
               event.preventDefault();
               onToggleProjectScopeKey(project.projectKey);
@@ -401,9 +535,88 @@ export function SidebarProjectScopeMenu({
                 </ComboboxItem>
               );
             }
-            const project = projectGroupByScopeKey.get(key) ?? null;
+            const tagHeader = parseTagHeaderKey(key);
+            if (tagHeader !== null) {
+              const section = tagSectionByName.get(tagHeader);
+              const count = section?.projects.length ?? 0;
+              const expanded = projectTagExpandedByName[tagHeader] ?? false;
+              const allTagSelected =
+                section !== undefined &&
+                section.projects.length > 0 &&
+                section.projects.every((item) => projectScopeKeySet.has(item.projectKey));
+              const someTagSelected =
+                section !== undefined &&
+                section.projects.some((item) => projectScopeKeySet.has(item.projectKey));
+              return (
+                <ComboboxItem
+                  key={key}
+                  index={index}
+                  aria-posinset={index + 1}
+                  aria-setsize={filteredKeys.length}
+                  aria-expanded={expanded}
+                  hideIndicator
+                  value={key}
+                  data-selected={undefined}
+                >
+                  {expanded ? (
+                    <ChevronDownIcon
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                  ) : (
+                    <ChevronRightIcon
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                  )}
+                  <ProjectScopeRowIcon isSelected={allTagSelected}>
+                    <TagIcon
+                      className={
+                        someTagSelected
+                          ? "size-3.5 shrink-0 text-primary"
+                          : "size-3.5 shrink-0 text-muted-foreground"
+                      }
+                      aria-hidden
+                    />
+                  </ProjectScopeRowIcon>
+                  <span
+                    className="min-w-0 truncate text-xs font-medium text-muted-foreground"
+                    dir={textDirection(tagHeader)}
+                  >
+                    {tagHeader}
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">
+                    {count}
+                  </span>
+                  <span className="ml-auto flex shrink-0 items-center">
+                    <Button
+                      size="icon-xs"
+                      variant="ghost-muted"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      title={gt`Filter by tag ${{ tag: tagHeader }}`}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        suppressNextScopeChangeRef.current = true;
+                        selectTagProjects(tagHeader, event.shiftKey);
+                        if (!event.shiftKey) {
+                          dispatchMenu({ type: "open-changed", open: false });
+                        }
+                      }}
+                    >
+                      <ListFilterIcon className="size-3.5" />
+                    </Button>
+                  </span>
+                </ComboboxItem>
+              );
+            }
+            const resolvedProjectKey = resolveProjectKeyFromItemKey(key);
+            const project = projectGroupByScopeKey.get(resolvedProjectKey) ?? null;
+            const isNestedInTag = isTagNestedItemKey(key);
             const isSelected = project
-              ? projectScopeKeySet.has(key)
+              ? projectScopeKeySet.has(project.projectKey)
               : projectScopeKeys.length === 0;
             return (
               <ComboboxItem
@@ -420,6 +633,7 @@ export function SidebarProjectScopeMenu({
                   if (project) handleProjectSettings(event, project);
                 }}
               >
+                {isNestedInTag ? <span aria-hidden className="w-3 shrink-0" /> : null}
                 <ProjectScopeRowIcon isSelected={isSelected}>
                   {project ? (
                     <ProjectFavicon
@@ -447,6 +661,23 @@ export function SidebarProjectScopeMenu({
                 ) : null}
                 {project ? (
                   <ProjectRowActions
+                    tags={
+                      !project.isScratch && canEditProjectTags(project) ? (
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title={gt`Edit tags for ${{ project: project.displayName }}`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            handleEditProjectTags(event, project);
+                          }}
+                        >
+                          <TagIcon className="size-3.5" />
+                        </Button>
+                      ) : null
+                    }
                     pin={
                       canPinProjectGroup(project) ? (
                         <ProjectPinButton

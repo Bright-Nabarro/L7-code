@@ -17,6 +17,8 @@ import {
   groupIconFallbacks,
   pickableProjectGroups,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
+import { useMobileProjectTags } from "../../hooks/useProjectTags";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
@@ -216,13 +218,30 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const screenTitle = incomingShare ? gt`Start a task` : gt`Choose project`;
   const projectEmptyState = deriveProjectEmptyState(catalogState, m);
   const serverConfigs = useServerConfigs();
+  const { getGroupTags } = useMobileProjectTags();
+  const [expandedTags, setExpandedTags] = useState<Readonly<Record<string, boolean>>>({});
   const listScopes = pickableProjectGroups(projectScopes).filter(
     (scope) =>
       !scope.projects.every((project) =>
         isScratchProject(project, serverConfigs.get(project.environmentId)?.scratchWorkspaceRoot),
       ),
   );
-  const visibleScopes = filterProjectScopes(listScopes, searchText);
+  const tagsByScopeKey = new Map<string, readonly string[]>(
+    listScopes.map((scope) => [scope.key, getGroupTags(scope.projectRefs)] as const),
+  );
+  const visibleScopes = filterProjectScopes(
+    listScopes,
+    searchText,
+    (scope) => tagsByScopeKey.get(scope.key) ?? [],
+  );
+  const isSearching = searchText.trim().length > 0;
+  const partitionedScopes = partitionProjectsByTags(visibleScopes, {
+    isPinned: (scope) => scope.pinned,
+    getTags: (scope) => tagsByScopeKey.get(scope.key) ?? [],
+  });
+  const toggleTagSection = (tag: string) => {
+    setExpandedTags((current) => ({ ...current, [tag]: !(current[tag] ?? false) }));
+  };
   const resumedDestinationKeyRef = useRef<string | null>(null);
   const reservedDestinationProject = incomingShare?.destination
     ? (projects.find(
@@ -539,37 +558,44 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               </Text>
             </View>
           ) : (
-            <View
-              collapsable={false}
-              className={
+            (() => {
+              const cardClassName =
                 Platform.OS === "android"
                   ? "overflow-hidden rounded-[28px] bg-grouped-card"
-                  : "overflow-hidden rounded-[24px] bg-grouped-card"
-              }
-            >
-              {visibleScopes.map((scope, scopeIndex) => {
+                  : "overflow-hidden rounded-[24px] bg-grouped-card";
+
+              const renderScopeRow = (
+                scope: (typeof visibleScopes)[number],
+                scopeIndex: number,
+                keyPrefix = "",
+              ) => {
                 const hasMultipleProjects = scope.projects.length > 1;
                 const selectionTarget = getProjectScopeSelectionTarget(
                   scope,
                   selectedEnvironmentId,
                   connectedEnvironmentIds,
                 );
+                const scopeTags = tagsByScopeKey.get(scope.key) ?? [];
+                const baseSubtitle = hasMultipleProjects
+                  ? gt`${plural(
+                      { count: scope.projects.length },
+                      {
+                        other: part`${{ count: scope.projects.length }} workspaces`,
+                      },
+                    )}`
+                  : selectionTarget.workspaceRoot;
+                const subtitle =
+                  scopeTags.length > 0
+                    ? `${scopeTags.join(" · ")} · ${baseSubtitle}`
+                    : baseSubtitle;
+
                 if (Platform.OS === "android") {
                   return (
                     <NavigationRow
                       className="bg-grouped-card"
-                      key={scope.key}
+                      key={`${keyPrefix}${scope.key}`}
                       title={scope.title}
-                      subtitle={
-                        hasMultipleProjects
-                          ? gt`${plural(
-                              { count: scope.projects.length },
-                              {
-                                other: part`${{ count: scope.projects.length }} workspaces`,
-                              },
-                            )}`
-                          : selectionTarget.workspaceRoot
-                      }
+                      subtitle={subtitle}
                       subtitleNumberOfLines={1}
                       subtitleEllipsizeMode="middle"
                       disabled={reservedDestinationProject !== null}
@@ -593,7 +619,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 }
                 return (
                   <View
-                    key={scope.key}
+                    key={`${keyPrefix}${scope.key}`}
                     className={cn(scopeIndex > 0 && "border-t border-border-subtle")}
                   >
                     <Pressable
@@ -626,14 +652,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                           ellipsizeMode="middle"
                           numberOfLines={1}
                         >
-                          {hasMultipleProjects
-                            ? gt`${plural(
-                                { count: scope.projects.length },
-                                {
-                                  other: part`${{ count: scope.projects.length }} workspaces`,
-                                },
-                              )}`
-                            : selectionTarget.workspaceRoot}
+                          {subtitle}
                         </Text>
                       </View>
                       <SymbolView
@@ -645,8 +664,81 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                     </Pressable>
                   </View>
                 );
-              })}
-            </View>
+              };
+
+              if (isSearching || !partitionedScopes.hasAnyTags) {
+                return (
+                  <View collapsable={false} className={cardClassName}>
+                    {visibleScopes.map((scope, index) => renderScopeRow(scope, index))}
+                  </View>
+                );
+              }
+
+              return (
+                <View className="gap-4">
+                  {partitionedScopes.pinned.length > 0 ? (
+                    <View collapsable={false} className={cardClassName}>
+                      {partitionedScopes.pinned.map((scope, index) =>
+                        renderScopeRow(scope, index, "pinned:"),
+                      )}
+                    </View>
+                  ) : null}
+
+                  {partitionedScopes.tagSections.map((section) => {
+                    const expanded = expandedTags[section.tag] ?? false;
+                    return (
+                      <View key={section.tag} className="gap-1.5">
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded }}
+                          onPress={() => toggleTagSection(section.tag)}
+                          className="flex-row items-center gap-2 px-2 py-1"
+                        >
+                          <SymbolView
+                            name={expanded ? "chevron.down" : "chevron.right"}
+                            size={13}
+                            tintColorClassName="accent-icon-muted"
+                            type="monochrome"
+                          />
+                          <SymbolView
+                            name="tag"
+                            size={13}
+                            tintColorClassName="accent-icon-muted"
+                            type="monochrome"
+                          />
+                          <Text className="min-w-0 flex-1 font-t3-semibold text-xs text-foreground-muted">
+                            {section.tag}
+                          </Text>
+                          <Text className="text-xs text-foreground-muted">
+                            {section.projects.length}
+                          </Text>
+                        </Pressable>
+                        {expanded ? (
+                          <View collapsable={false} className={cardClassName}>
+                            {section.projects.map((scope, index) =>
+                              renderScopeRow(scope, index, `tag:${section.tag}:`),
+                            )}
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+
+                  {partitionedScopes.untagged.length > 0 ? (
+                    <View className="gap-1.5">
+                      <Text className="px-2 font-t3-semibold text-xs text-foreground-muted">
+                        <T>Untagged</T>
+                      </Text>
+                      <View collapsable={false} className={cardClassName}>
+                        {partitionedScopes.untagged.map((scope, index) =>
+                          renderScopeRow(scope, index, "untagged:"),
+                        )}
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })()
           )}
         </ScrollView>
       </ScreenContent>

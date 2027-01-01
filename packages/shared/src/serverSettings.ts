@@ -453,6 +453,7 @@ export function applyServerSettingsPatch(
     sourceControlHosts: sourceControlHostsPatch,
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
+    l7ProjectTags: l7ProjectTagsPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
     setProjectMcpServer: projectMcpServer,
@@ -733,6 +734,11 @@ export function applyServerSettingsPatch(
             current.usageModelAliases,
             usageModelAliasesPatch,
           ),
+        }
+      : {}),
+    ...(l7ProjectTagsPatch !== undefined
+      ? {
+          l7ProjectTags: mergeSettingsEntries(current.l7ProjectTags, l7ProjectTagsPatch),
         }
       : {}),
     // Each server is replaced whole: deepMerge would mix a stdio and an http

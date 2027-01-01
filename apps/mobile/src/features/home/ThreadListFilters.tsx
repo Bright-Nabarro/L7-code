@@ -1,3 +1,4 @@
+import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
 import { useGT } from "gt-react-native";
 import { Pressable, ScrollView } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -30,6 +31,49 @@ export function ThreadListFilters(props: {
   const selectedProject = props.projects.find(
     (project) => project.key === props.selectedProjectKey,
   );
+  const partitionedProjects = partitionProjectsByTags(props.projects, {
+    isPinned: (project) => project.pinned === true,
+    getTags: (project) => project.tags ?? [],
+  });
+  const projectActions = !partitionedProjects.hasAnyTags
+    ? [
+        {
+          id: "all",
+          title: gt`All projects`,
+          state: props.selectedProjectKey === null ? ("on" as const) : ("off" as const),
+        },
+        ...props.projects.map((project) => ({
+          id: JSON.stringify(project.key),
+          title: project.label,
+          state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
+        })),
+      ]
+    : [
+        {
+          id: "all",
+          title: gt`All projects`,
+          state: props.selectedProjectKey === null ? ("on" as const) : ("off" as const),
+        },
+        ...partitionedProjects.pinned.map((project) => ({
+          id: JSON.stringify(project.key),
+          title: project.label,
+          state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
+        })),
+        ...partitionedProjects.tagSections.map((section) => ({
+          id: `tag:${section.tag}`,
+          title: `${section.tag} (${section.projects.length})`,
+          subactions: section.projects.map((project) => ({
+            id: JSON.stringify(project.key),
+            title: project.label,
+            state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
+          })),
+        })),
+        ...partitionedProjects.untagged.map((project) => ({
+          id: JSON.stringify(project.key),
+          title: project.label,
+          state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
+        })),
+      ];
   return (
     <ScrollView
       horizontal
@@ -72,18 +116,7 @@ export function ThreadListFilters(props: {
         label={selectedProject?.label ?? gt`All projects`}
         accessibilityLabel={gt`Filter threads by project`}
         active={selectedProject !== undefined}
-        actions={[
-          {
-            id: "all",
-            title: gt`All projects`,
-            state: props.selectedProjectKey === null ? "on" : "off",
-          },
-          ...props.projects.map((project) => ({
-            id: JSON.stringify(project.key),
-            title: project.label,
-            state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
-          })),
-        ]}
+        actions={projectActions}
         onSelect={(id) => {
           if (id === "all") props.onProjectChange(null);
           else {

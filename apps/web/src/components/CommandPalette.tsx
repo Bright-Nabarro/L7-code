@@ -264,9 +264,11 @@ import {
 } from "./CommandPaletteLookups";
 import {
   buildNewThreadInProjectItems,
-  NEW_THREAD_NO_PROJECT_VALUE,
   buildProjectSearchItems,
+  buildTaggedNewThreadInProjectGroups,
+  NEW_THREAD_NO_PROJECT_VALUE,
 } from "./CommandPaletteProjectItems";
+import { useProjectTags } from "../hooks/useProjectTags";
 import {
   CommandPaletteSubmitButton,
   NewProjectPublishHostPicker,
@@ -764,6 +766,10 @@ function OpenCommandPaletteDialog(props: {
     ]),
   );
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+  const { getGroupTags } = useProjectTags(projectGroups);
+  const tagsByProjectKey = new Map<string, readonly string[]>(
+    projectGroups.map((group) => [group.projectKey, getGroupTags(group)] as const),
+  );
   // A row's target record can change when another machine's copy loads, so the kept
   // order follows the project group instead.
   const rowOrderKey = (prefix: string) => (item: CommandPaletteActionItem) =>
@@ -1068,6 +1074,7 @@ function OpenCommandPaletteDialog(props: {
       {
         projects: pickerProjects,
         projectGroupByTargetKey,
+        tagsByProjectKey,
         locationByEnvironmentId: projectEnvironmentLocationById,
         runProject: openProjectFromSearch,
         pin: projectPin,
@@ -1080,16 +1087,18 @@ function OpenCommandPaletteDialog(props: {
 
   const currentProjectEntry =
     currentProjectId === null ? undefined : projectPickerEntries.find((entry) => entry.isPreferred);
+  const currentProjectTargetKey = currentProjectEntry
+    ? `${currentProjectEntry.targetProject.environmentId}:${currentProjectEntry.targetProject.id}`
+    : null;
   const openingOrderThreadItems = useOrderWhileOpen(
     buildNewThreadInProjectItems({
       entries: projectPickerEntries,
       searchScope: "group",
       isScratch: (project) =>
         isScratchProject(project, scratchWorkspaceRootFor(project.environmentId)),
-      currentProjectKey: currentProjectEntry
-        ? `${currentProjectEntry.targetProject.environmentId}:${currentProjectEntry.targetProject.id}`
-        : null,
+      currentProjectKey: currentProjectTargetKey,
       projectGroupByTargetKey,
+      tagsByProjectKey,
       locationByEnvironmentId: projectEnvironmentLocationById,
       pin: projectPin,
       runProject: async (project) => {
@@ -2177,14 +2186,26 @@ function OpenCommandPaletteDialog(props: {
         : currentView?.groups[0]?.value === "environments"
           ? addProjectEnvironmentGroups
           : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
-            ? [
-                {
-                  value: NEW_THREAD_IN_GROUP,
-                  label: gt`Projects`,
-                  // Every project archived and no "No project" home leaves only adding one.
-                  items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
-                },
-              ]
+            ? deferredQuery.trim().length > 0
+              ? [
+                  {
+                    value: NEW_THREAD_IN_GROUP,
+                    label: gt`Projects`,
+                    items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
+                  },
+                ]
+              : buildTaggedNewThreadInProjectGroups({
+                  items: projectThreadItems,
+                  projectGroupByTargetKey,
+                  tagsByProjectKey,
+                  currentProjectKey: currentProjectTargetKey,
+                  newThreadInGroupValue: NEW_THREAD_IN_GROUP,
+                  emptyFallbackItem: addProjectAction,
+                  labels: {
+                    projects: gt`Projects`,
+                    untagged: gt`Untagged`,
+                  },
+                })
             : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
               ? portForwardItem.groups
               : currentView?.groups[0]?.value === "themes"

@@ -68,6 +68,7 @@ export function getProjectScopeSelectionTarget(
 export function filterProjectScopes(
   scopes: ReadonlyArray<HomeProjectScope>,
   searchText: string,
+  getTags?: (scope: HomeProjectScope) => ReadonlyArray<string>,
 ): ReadonlyArray<HomeProjectScope> {
   const fold = (text: string) =>
     foldLatinDiacritics(text)
@@ -78,6 +79,7 @@ export function filterProjectScopes(
   return scopes.filter(
     (scope) =>
       fold(scope.title).includes(query) ||
+      (getTags?.(scope).some((tag) => fold(tag).includes(query)) ?? false) ||
       scope.projects.some(
         (project) =>
           fold(project.title).includes(query) || fold(project.workspaceRoot).includes(query),

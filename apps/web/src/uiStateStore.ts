@@ -23,6 +23,7 @@ const LEGACY_PERSISTED_STATE_KEYS = [
 
 export interface PersistedUiState {
   projectExpandedById?: Record<string, boolean>;
+  projectTagExpandedByName?: Record<string, boolean>;
   projectOrder?: string[];
   threadLastVisitedAtById?: Record<string, string>;
   collapsedProjectCwds?: string[];
@@ -37,6 +38,7 @@ export interface PersistedUiState {
 
 export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
+  projectTagExpandedByName: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
   sidebarExcludedEnvironmentIds: EnvironmentId[];
@@ -59,6 +61,7 @@ export interface UiState
 
 const initialState: UiState = {
   projectExpandedById: {},
+  projectTagExpandedByName: {},
   projectOrder: [],
   sidebarProjectScopeKeys: [],
   sidebarExcludedEnvironmentIds: [],
@@ -144,6 +147,7 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
 
   return {
     projectExpandedById,
+    projectTagExpandedByName: sanitizeBooleanRecord(parsed.projectTagExpandedByName),
     projectOrder,
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     defaultAdvertisedEndpointKey: sanitizeOptionalKey(parsed.defaultAdvertisedEndpointKey),
@@ -218,6 +222,7 @@ export function persistState(state: UiState): boolean {
       PERSISTED_STATE_KEY,
       JSON.stringify({
         projectExpandedById: state.projectExpandedById,
+        projectTagExpandedByName: state.projectTagExpandedByName,
         projectOrder: state.projectOrder,
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
@@ -387,6 +392,19 @@ export function reorderProjects(
   return { ...state, projectOrder: projectOrder.concat(ordered.slice(index)) };
 }
 
+function setProjectTagExpanded(state: UiState, tag: string, expanded: boolean): UiState {
+  if (state.projectTagExpandedByName[tag] === expanded) {
+    return state;
+  }
+  return {
+    ...state,
+    projectTagExpandedByName: {
+      ...state.projectTagExpandedByName,
+      [tag]: expanded,
+    },
+  };
+}
+
 interface UiStateStore extends UiState {
   markThreadVisited: (threadId: string, visitedAt: string) => void;
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
@@ -394,6 +412,7 @@ interface UiStateStore extends UiState {
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
+  setProjectTagExpanded: (tag: string, expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
 }
 
@@ -420,6 +439,10 @@ const debouncedPersistState = new Debouncer(
       projectExpandedById: {
         ...latest.projectExpandedById,
         ...pendingPreferences.projectExpandedById,
+      },
+      projectTagExpandedByName: {
+        ...latest.projectTagExpandedByName,
+        ...pendingPreferences.projectTagExpandedByName,
       },
     };
     if (persistState(merged)) {
@@ -451,6 +474,8 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
+  setProjectTagExpanded: (tag, expanded) =>
+    set((state) => setProjectTagExpanded(state, tag, expanded)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
 }));
 
@@ -459,6 +484,12 @@ useUiStateStore.subscribe((state, previous) => {
     const changes: Record<string, boolean> = (pendingPreferences.projectExpandedById ??= {});
     for (const [id, expanded] of Object.entries(state.projectExpandedById)) {
       if (expanded !== previous.projectExpandedById[id]) changes[id] = expanded;
+    }
+  }
+  if (state.projectTagExpandedByName !== previous.projectTagExpandedByName) {
+    const changes: Record<string, boolean> = (pendingPreferences.projectTagExpandedByName ??= {});
+    for (const [tag, expanded] of Object.entries(state.projectTagExpandedByName)) {
+      if (expanded !== previous.projectTagExpandedByName[tag]) changes[tag] = expanded;
     }
   }
   if (state.projectOrder !== previous.projectOrder) {

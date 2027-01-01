@@ -1842,6 +1842,24 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** L7: per-project tags for workspace categorization synced across clients. */
+  l7ProjectTags: Schema.Record(
+    ProjectId,
+    Schema.Struct({
+      tags: Schema.Array(Schema.Unknown).pipe(
+        Schema.decodeTo(
+          Schema.Array(Schema.String),
+          SchemaTransformation.transform<ReadonlyArray<string>, ReadonlyArray<unknown>>({
+            decode: (values) =>
+              values.filter((value): value is string => typeof value === "string"),
+            encode: (values) => values,
+          }),
+        ),
+        Schema.withDecodingDefault(Effect.succeed([])),
+      ),
+      updatedAt: Schema.optionalKey(IsoDateTime),
+    }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2574,6 +2592,18 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({ projectId: ProjectId, name: McpServerName, server: McpServerProjectOverride }),
   ),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  /** L7: each entry replaces one project's tags; `null` clears its entry. */
+  l7ProjectTags: Schema.optionalKey(
+    Schema.Record(
+      ProjectId,
+      Schema.NullOr(
+        Schema.Struct({
+          tags: Schema.Array(Schema.String),
+          updatedAt: Schema.optionalKey(IsoDateTime),
+        }),
+      ),
+    ),
+  ),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

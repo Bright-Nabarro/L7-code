@@ -89,6 +89,27 @@ describe("filterProjectScopes", () => {
     expect(filterProjectScopes([composed], "resume")).toEqual([composed]);
     expect(filterProjectScopes([decomposed], "résumé")).toEqual([decomposed]);
   });
+
+  it("matches projects by assigned workspace tags", () => {
+    const naraka = {
+      ...makeScope([makeProject("main", "env", { title: "NARAKA-MAIN" })]),
+      key: "naraka",
+    };
+    const l7 = {
+      ...makeScope([makeProject("l7", "env", { title: "L7-MAIN" })]),
+      key: "l7",
+    };
+    const tags = new Map<string, readonly string[]>([
+      [naraka.key, ["D90", "游戏"]],
+      [l7.key, ["Tools"]],
+    ]);
+    expect(filterProjectScopes([naraka, l7], "d90", (scope) => tags.get(scope.key) ?? [])).toEqual([
+      naraka,
+    ]);
+    expect(
+      filterProjectScopes([naraka, l7], "tools", (scope) => tags.get(scope.key) ?? []),
+    ).toEqual([l7]);
+  });
 });
 
 describe("newTaskListEnvironmentId", () => {
