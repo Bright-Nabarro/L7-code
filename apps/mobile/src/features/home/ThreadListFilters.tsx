@@ -32,9 +32,10 @@ export function ThreadListFilters(props: {
     (project) => project.key === props.selectedProjectKey,
   );
   const partitionedProjects = partitionProjectsByTags(props.projects, {
-    isPinned: (project) => project.pinned === true,
+    isPinned: (project) => project.pinned === true || project.isScratch === true,
     getTags: (project) => project.tags ?? [],
   });
+  const untaggedLabel = gt`Untagged`;
   const projectActions = !partitionedProjects.hasAnyTags
     ? [
         {
@@ -68,11 +69,20 @@ export function ThreadListFilters(props: {
             state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
           })),
         })),
-        ...partitionedProjects.untagged.map((project) => ({
-          id: JSON.stringify(project.key),
-          title: project.label,
-          state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
-        })),
+        ...(partitionedProjects.untagged.length > 0
+          ? [
+              {
+                id: "tag:\u0001untagged",
+                title: `${untaggedLabel} (${partitionedProjects.untagged.length})`,
+                subactions: partitionedProjects.untagged.map((project) => ({
+                  id: JSON.stringify(project.key),
+                  title: project.label,
+                  state:
+                    project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
+                })),
+              },
+            ]
+          : []),
       ];
   return (
     <ScrollView

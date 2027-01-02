@@ -229,11 +229,15 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const tagsByScopeKey = new Map<string, readonly string[]>(
     listScopes.map((scope) => [scope.key, getGroupTags(scope.projectRefs)] as const),
   );
-  const visibleScopes = filterProjectScopes(
-    listScopes,
-    searchText,
-    (scope) => tagsByScopeKey.get(scope.key) ?? [],
+  const untaggedSearchLabel = gt`Untagged`;
+  const hasAnyListTags = listScopes.some(
+    (scope) => (tagsByScopeKey.get(scope.key)?.length ?? 0) > 0,
   );
+  const visibleScopes = filterProjectScopes(listScopes, searchText, (scope) => {
+    const tags = tagsByScopeKey.get(scope.key) ?? [];
+    if (tags.length > 0) return tags;
+    return hasAnyListTags && !scope.pinned ? [untaggedSearchLabel] : [];
+  });
   const isSearching = searchText.trim().length > 0;
   const partitionedScopes = partitionProjectsByTags(visibleScopes, {
     isPinned: (scope) => scope.pinned,

@@ -10,6 +10,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$resolvedWslRuntime = ""
+if ($WslRuntime) {
+  if (-not (Test-Path -LiteralPath $WslRuntime -PathType Leaf)) {
+    throw "Missing WSL runtime archive file at $WslRuntime"
+  }
+  $resolvedWslRuntime = (Resolve-Path -LiteralPath $WslRuntime).Path
+}
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Push-Location $RepoRoot
 
@@ -78,11 +85,7 @@ try {
   if ($Version) {
     $argsList += @("--build-version", $Version)
   }
-  if ($WslRuntime) {
-    if (-not (Test-Path -LiteralPath $WslRuntime)) {
-      throw "Missing WSL runtime archive at $WslRuntime"
-    }
-    $resolvedWslRuntime = (Resolve-Path -LiteralPath $WslRuntime).Path
+  if ($resolvedWslRuntime) {
     Write-Host "[l7-win] Bundling WSL Linux runtime: $resolvedWslRuntime"
     $argsList += @("--wsl-runtime", $resolvedWslRuntime)
   }

@@ -136,7 +136,9 @@ function projectTagSearchTerms(
   >,
   project: Pick<Project, "environmentId" | "id">,
 ): readonly string[] {
-  const tags = projectTagsFor(input, project);
+  const group = input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
+  if (group?.isScratch) return [];
+  const tags = group ? (input.tagsByProjectKey?.get(group.projectKey) ?? []) : [];
   if (tags.length > 0) return tags;
   return input.untaggedSearchTerm ? [input.untaggedSearchTerm] : [];
 }
