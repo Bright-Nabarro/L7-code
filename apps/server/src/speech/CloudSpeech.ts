@@ -15,22 +15,27 @@ import {
   CloudSpeechModel,
   CloudSpeechModelId,
   EnvironmentSpeechTranscriptionResult,
+  SPEECH_SAMPLE_RATE,
+  type CloudSpeechKeyProvider,
   type CloudSpeechKeys,
   type CloudSpeechProvider,
   type SpeechAudioEncoding,
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts/speech";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { makeVoiceDecoder } from "@t3tools/shared/m4a";
 import { splitReadAloudSpans } from "@t3tools/shared/read-aloud";
 import {
   cloudSpeechLanguages,
   effectiveSpeechLanguage,
+  encodeSpeechPcm16,
   encodeSpeechWav,
 } from "@t3tools/shared/speech";
 import * as Context from "effect/Context";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -137,11 +142,34 @@ const decodeElevenLabsVoices = Schema.decodeUnknownEffect(
   ),
 );
 
+const MimoAudioPayload = Schema.Struct({
+  data: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+const decodeMimoAudioChunk = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      choices: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            delta: Schema.optionalKey(
+              Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
+            ),
+            message: Schema.optionalKey(
+              Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
+            ),
+          }),
+        ),
+      ),
+    }),
+  ),
+);
+
 const endpoints = {
   openai: { url: "https://api.openai.com/v1/audio/transcriptions", model: "gpt-transcribe" },
   xai: { url: "https://api.x.ai/v1/stt", model: "grok-voice-transcribe-2.0" },
   openrouter: { url: "https://openrouter.ai/api/v1/audio/transcriptions" },
   elevenlabs: { url: "https://api.elevenlabs.io/v1/speech-to-text", model: "scribe_v3" },
+  deepseek: { url: "https://api.deepseek.com/v1/tools/asr" },
 };
 const ELEVENLABS_API = "https://api.elevenlabs.io";
 // Library voices list every verified language, up to about 28 KB each, so 100 can pass 1 MiB.
@@ -149,8 +177,19 @@ const MAX_ELEVENLABS_CATALOG_BYTES = 4 * 1024 * 1024;
 const ELEVENLABS_DEFAULT_MODEL = "eleven_multilingual_v2";
 // George, a premade voice every account has, as in ElevenLabs' own examples.
 const ELEVENLABS_DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb";
+const DEEPSEEK_SPEECH_RATE = 24_000;
+const DEEPSEEK_DEFAULT_MODEL = "deepseek-tts";
+const DEEPSEEK_DEFAULT_VOICE = "stella";
+const DEEPSEEK_ASR_MAX_SAMPLES = 120 * SPEECH_SAMPLE_RATE;
+const DEEPSEEK_ASR_MIN_SPLIT_SAMPLES = 105 * SPEECH_SAMPLE_RATE;
+const DEEPSEEK_ASR_MAX_SPLIT_SAMPLES = 119 * SPEECH_SAMPLE_RATE;
+const DEEPSEEK_ASR_WINDOW_SAMPLES = Math.floor(SPEECH_SAMPLE_RATE / 10);
+const MIMO_SPEECH_RATE = 24_000;
+const MIMO_DEFAULT_MODEL = "mimo-v2.5-tts";
+const MIMO_DEFAULT_VOICE = "mimo_default";
+const MIMO_TTS_URL = "https://api.xiaomimimo.com/v1/chat/completions";
 // ElevenLabs authenticates with its own header rather than a bearer token.
-const authorize = (provider: CloudSpeechProvider, key: string) =>
+const authorize = (provider: CloudSpeechKeyProvider, key: string) =>
   provider === "elevenlabs"
     ? HttpClientRequest.setHeader("xi-api-key", key)
     : HttpClientRequest.bearerToken(Redacted.make(key));
@@ -166,7 +205,7 @@ const OpenRouterCatalog = Schema.Struct({
 const OPENROUTER_DEFAULT_SYNTHESIS_MODEL = "qwen/qwen-audio-3.0-tts-flash";
 
 function synthesisErrorReason(status: number): SpeechSynthesisError["reason"] {
-  return status === 401 || status === 403
+  return status === 401 || status === 402 || status === 403
     ? "rejected-key"
     : status === 429
       ? "rate-limit"
@@ -190,6 +229,10 @@ type SynthesisBackend = {
     response: HttpClientResponse.HttpClientResponse,
     input: SpeechSynthesisRequest,
   ) => { readonly rate: number; readonly channels: number } | undefined;
+  /** Extracts raw PCM bytes from a wrapped response (such as SSE base64 chunks). */
+  pcmStream?: (
+    response: HttpClientResponse.HttpClientResponse,
+  ) => Stream.Stream<Uint8Array, unknown>;
   errorReason: (status: number) => SpeechSynthesisError["reason"];
   /** Responses that interleave audio with timings for each character of the request text. */
   alignedAudio?: (
@@ -267,6 +310,109 @@ function audioBody(
   return HttpClientRequest.bodyFormData(form);
 }
 
+function deepSeekAudioBody(audio: File) {
+  const form = new FormData();
+  form.set("file", audio);
+  return HttpClientRequest.bodyFormData(form);
+}
+
+/**
+ * Splits 16 kHz mono PCM16 audio into <= 120 s segments for DeepSeek ASR, preferring the quietest
+ * 100 ms window inside [105 s, 119 s] so cuts land on pauses rather than mid-word.
+ */
+function splitDeepSeekPcm16Segments(s16le: Uint8Array): ReadonlyArray<Uint8Array> {
+  const totalSamples = Math.floor(s16le.byteLength / Int16Array.BYTES_PER_ELEMENT);
+  if (totalSamples <= DEEPSEEK_ASR_MAX_SAMPLES) return [s16le];
+  const view = new DataView(s16le.buffer, s16le.byteOffset, totalSamples * 2);
+  const segments: Uint8Array[] = [];
+  let start = 0;
+  while (start < totalSamples) {
+    const remaining = totalSamples - start;
+    if (remaining <= DEEPSEEK_ASR_MAX_SAMPLES) {
+      segments.push(s16le.subarray(start * 2, totalSamples * 2));
+      break;
+    }
+    const searchStart = start + DEEPSEEK_ASR_MIN_SPLIT_SAMPLES;
+    const searchEnd = Math.min(start + DEEPSEEK_ASR_MAX_SPLIT_SAMPLES, totalSamples);
+    let bestCut = Math.min(start + 115 * SPEECH_SAMPLE_RATE, searchEnd);
+    let bestEnergy = Number.POSITIVE_INFINITY;
+    for (
+      let frame = searchStart;
+      frame + DEEPSEEK_ASR_WINDOW_SAMPLES <= searchEnd;
+      frame += DEEPSEEK_ASR_WINDOW_SAMPLES
+    ) {
+      let energy = 0;
+      for (let i = 0; i < DEEPSEEK_ASR_WINDOW_SAMPLES; i += 4) {
+        const sample = view.getInt16((frame + i) * 2, true);
+        energy += sample * sample;
+      }
+      if (energy < bestEnergy) {
+        bestEnergy = energy;
+        bestCut = frame + Math.floor(DEEPSEEK_ASR_WINDOW_SAMPLES / 2);
+      }
+    }
+    segments.push(s16le.subarray(start * 2, bestCut * 2));
+    start = bestCut;
+  }
+  return segments;
+}
+
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+function joinTranscriptSegments(parts: ReadonlyArray<string>): string {
+  let combined = "";
+  for (const raw of parts) {
+    const piece = raw.trim();
+    if (!piece) continue;
+    if (!combined) {
+      combined = piece;
+      continue;
+    }
+    const prev = combined.at(-1) ?? "";
+    const next = piece.at(0) ?? "";
+    const separator = CJK_CHAR.test(prev) && CJK_CHAR.test(next) ? "" : " ";
+    combined = `${combined}${separator}${piece}`;
+  }
+  return combined;
+}
+
+function decodeMimoBase64Chunk(payload: string) {
+  return decodeMimoAudioChunk(payload).pipe(
+    Effect.map((decoded) => {
+      const choice = decoded.choices?.[0];
+      const base64 = choice?.delta?.audio?.data ?? choice?.message?.audio?.data;
+      if (!base64) return new Uint8Array(0);
+      return Uint8Array.from(Buffer.from(base64, "base64"));
+    }),
+  );
+}
+
+function mimoPcmStream(
+  response: HttpClientResponse.HttpClientResponse,
+): Stream.Stream<Uint8Array, unknown> {
+  const contentType = response.headers["content-type"] ?? "";
+  if (/application\/json\b/i.test(contentType)) {
+    return Stream.fromEffect(
+      readSynthesisBody(response, "mimo", MAX_SYNTHESIS_BYTES).pipe(
+        Effect.flatMap((bytes) => decodeMimoBase64Chunk(new TextDecoder().decode(bytes))),
+      ),
+    ).pipe(Stream.filter((chunk) => chunk.byteLength > 0));
+  }
+  return response.stream.pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return "";
+      const data = trimmed.slice(5).trim();
+      return data === "[DONE]" ? "" : data;
+    }),
+    Stream.filter((data) => data.length > 0),
+    Stream.mapEffect(decodeMimoBase64Chunk),
+    Stream.filter((chunk) => chunk.byteLength > 0),
+  );
+}
+
 function openRouterBody(model: string, audio: Uint8Array, language: string, format: "wav" | "m4a") {
   return HttpClientRequest.bodyJsonUnsafe({
     model,
@@ -296,7 +442,7 @@ export class CloudSpeech extends Context.Service<
     /** OpenRouter's public transcription catalog, cached briefly on this server. */
     readonly models: Effect.Effect<ReadonlyArray<CloudSpeechModel>, CloudSpeechError>;
     readonly setKey: (
-      provider: CloudSpeechProvider,
+      provider: CloudSpeechKeyProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) => Effect.Effect<void, ServerSettingsError>;
     readonly transcribe: (
@@ -315,6 +461,7 @@ export const layer = Layer.effect(
     const settings = yield* ServerSettings.ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
+    const decodeVoice = yield* makeVoiceDecoder;
     const scope = yield* Effect.scope;
     const credentials = settings.getSettings.pipe(
       Effect.map((value) => value.cloudSpeechCredentials),
@@ -364,12 +511,14 @@ export const layer = Layer.effect(
       (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
     );
     const configured = Effect.fn("CloudSpeech.configured")(function* (warm?: CloudSpeechProvider) {
-      const { openai, xai, openrouter, elevenlabs } = yield* credentials;
+      const { openai, xai, openrouter, elevenlabs, deepseek, mimo } = yield* credentials;
       const keys: CloudSpeechKeys = {
         openai: Boolean(openai),
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
         elevenlabs: Boolean(elevenlabs),
+        deepseek: Boolean(deepseek),
+        mimo: Boolean(mimo),
       };
       // Warm the public ZDR catalog while the user records so stopping does not wait on a cold fetch.
       if (warm === "openrouter" && keys.openrouter) {
@@ -597,11 +746,104 @@ export const layer = Layer.effect(
             })),
           ),
       },
+      deepseek: {
+        catalog: {
+          defaultModel: DEEPSEEK_DEFAULT_MODEL,
+          apiKeyProvider: "deepseek",
+          supportsModelSelection: false,
+          supportsVoiceSelection: true,
+          speedAppliedByProvider: false,
+        },
+        models: Effect.succeed({
+          models: [
+            {
+              id: DEEPSEEK_DEFAULT_MODEL,
+              name: "DeepSeek TTS",
+              voices: ["stella", "tide"],
+              voiceNames: {
+                stella: "Stella",
+                tide: "Tide",
+              },
+            },
+          ],
+        }),
+        request: (input) =>
+          Effect.succeed(
+            HttpClientRequest.post("https://api.deepseek.com/v1/tools/tts").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                text: input.text,
+                voice_id: input.voice || DEEPSEEK_DEFAULT_VOICE,
+                format: "pcm",
+                filter_markdown: false,
+              }),
+            ),
+          ),
+        pcmFormat: () => ({ rate: DEEPSEEK_SPEECH_RATE, channels: 1 }),
+        errorReason: synthesisErrorReason,
+      },
+      mimo: {
+        catalog: {
+          defaultModel: MIMO_DEFAULT_MODEL,
+          apiKeyProvider: "mimo",
+          supportsModelSelection: true,
+          supportsVoiceSelection: true,
+          speedAppliedByProvider: false,
+        },
+        models: Effect.succeed({
+          models: [
+            {
+              id: "mimo-v2.5-tts",
+              name: "MiMo-V2.5-TTS",
+              voices: [
+                "mimo_default",
+                "冰糖",
+                "茉莉",
+                "苏打",
+                "白桦",
+                "Mia",
+                "Chloe",
+                "Milo",
+                "Dean",
+              ],
+              voiceNames: {
+                mimo_default: "MiMo Default",
+              },
+            },
+            {
+              id: "mimo-v2-tts",
+              name: "MiMo-V2-TTS",
+              voices: ["mimo_default", "default_zh", "default_en"],
+              voiceNames: {
+                mimo_default: "MiMo Default",
+                default_zh: "Chinese (Default)",
+                default_en: "English (Default)",
+              },
+            },
+          ],
+        }),
+        request: (input) =>
+          Effect.succeed(
+            HttpClientRequest.post(MIMO_TTS_URL).pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                model: input.model || MIMO_DEFAULT_MODEL,
+                messages: [{ role: "assistant", content: input.text }],
+                audio: {
+                  format: "pcm16",
+                  voice: input.voice || MIMO_DEFAULT_VOICE,
+                },
+                stream: true,
+              }),
+            ),
+          ),
+        pcmFormat: () => ({ rate: MIMO_SPEECH_RATE, channels: 1 }),
+        pcmStream: mimoPcmStream,
+        errorReason: synthesisErrorReason,
+      },
     } satisfies Record<CloudSpeechSynthesisProvider, SynthesisBackend>;
     const synthesisModels = Effect.fn("CloudSpeech.synthesisCatalog")(function* (
       provider: CloudSpeechSynthesisProvider,
     ) {
-      const backend = synthesisBackends[provider];
+      const backend: SynthesisBackend = synthesisBackends[provider];
       return yield* backend.models.pipe(
         Effect.map(({ models }) => ({
           ...backend.catalog,
@@ -667,7 +909,8 @@ export const layer = Layer.effect(
             streamingMp3Encoder(format.rate, format.channels),
           );
           let seconds = 0;
-          return limited(response.stream).pipe(
+          const pcmSource = backend.pcmStream ? backend.pcmStream(response) : response.stream;
+          return limited(pcmSource).pipe(
             Stream.flatMap((chunk) => {
               const { pcm, mp3 } = encoder.push(chunk);
               const parts: SpeechSynthesisPart[] = [];
@@ -790,7 +1033,7 @@ export const layer = Layer.effect(
         );
       });
     const setKey = Effect.fn("CloudSpeech.setKey")(function* (
-      provider: CloudSpeechProvider,
+      provider: CloudSpeechKeyProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) {
       yield* settings.updateSettings({
@@ -799,18 +1042,53 @@ export const layer = Layer.effect(
         },
       });
     });
-    const transcribe = Effect.fn("CloudSpeech.transcribe")(
-      function* (
-        provider: CloudSpeechProvider,
-        pcm: Uint8Array,
-        options: SpeechTranscriptionOptions,
-        model?: string,
-        encoding: SpeechAudioEncoding | "m4a" = "float32",
-      ) {
-        const source = (yield* credentials)[provider];
-        if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
-        if (provider === "openrouter" && (!model || !isModelId(model)))
-          return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
+    const transcribe = Effect.fn("CloudSpeech.transcribe")(function* (
+      provider: CloudSpeechProvider,
+      pcm: Uint8Array,
+      options: SpeechTranscriptionOptions,
+      model?: string,
+      encoding: SpeechAudioEncoding | "m4a" = "float32",
+    ) {
+      const source = (yield* credentials)[provider];
+      if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+      if (provider === "openrouter" && (!model || !isModelId(model)))
+        return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
+      const unavailable = (cause?: unknown) =>
+        new CloudSpeechError({ provider, reason: "unavailable", cause });
+      const format = provider === "deepseek" || encoding !== "m4a" ? "wav" : "m4a";
+      let segments: ReadonlyArray<Uint8Array>;
+      if (provider === "deepseek") {
+        // DeepSeek ASR accepts 16-bit PCM WAV (<= 120 s / 8 MiB) or Ogg Opus, not M4A.
+        let s16le: Uint8Array;
+        if (encoding === "m4a") {
+          const decoded = yield* decodeVoice(pcm, 512 * 1024 * 1024);
+          if (Option.isNone(decoded))
+            return yield* new SpeechInvalidAudioError({
+              byteLength: pcm.byteLength,
+              message: "Invalid M4A audio.",
+            });
+          s16le = decoded.value;
+        } else if (encoding === "pcm16") {
+          if (pcm.byteLength === 0 || pcm.byteLength % Int16Array.BYTES_PER_ELEMENT !== 0)
+            return yield* new SpeechInvalidAudioError({
+              byteLength: pcm.byteLength,
+              message: "Invalid PCM audio.",
+            });
+          s16le = pcm;
+        } else {
+          s16le = yield* Effect.try({
+            try: () => encodeSpeechPcm16(decodeSpeechPcm(pcm)),
+            catch: () =>
+              new SpeechInvalidAudioError({
+                byteLength: pcm.byteLength,
+                message: "Invalid PCM audio.",
+              }),
+          });
+        }
+        segments = splitDeepSeekPcm16Segments(s16le).map((chunk) =>
+          encodeSpeechWav({ s16le: chunk }),
+        );
+      } else {
         // PCM16 goes straight into the WAV container without a Float32 widening round-trip.
         const audio =
           encoding === "m4a"
@@ -830,67 +1108,64 @@ export const layer = Layer.effect(
                     message: "Invalid PCM audio.",
                   }),
               });
-        const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
-        if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
-          return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
-        const key = yield* resolveKey(
-          source,
-          (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
+        segments = [audio];
+      }
+      const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
+      if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
+        return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
+      const key = yield* resolveKey(
+        source,
+        (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
+      );
+      // A catalog fetch or vault lookup may have outlived the credential it started with.
+      const current = (yield* credentials)[provider];
+      if (!source || !current || !sameCredential(source, current))
+        return yield* new CloudSpeechError({
+          provider,
+          reason: current ? "key-changed" : "missing-key",
+        });
+      const makeFile = (audio: Uint8Array) =>
+        new File(
+          [
+            audio.buffer instanceof ArrayBuffer
+              ? new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)
+              : Uint8Array.from(audio),
+          ],
+          `dictation.${format}`,
+          { type: format === "m4a" ? "audio/mp4" : "audio/wav" },
         );
-        const format = encoding === "m4a" ? "m4a" : "wav";
-        const file = () =>
-          new File(
-            [
-              audio.buffer instanceof ArrayBuffer
-                ? new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)
-                : Uint8Array.from(audio),
-            ],
-            `dictation.${format}`,
-            { type: format === "m4a" ? "audio/mp4" : "audio/wav" },
-          );
+      const sendSegment = (audio: Uint8Array) => {
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           authorize(provider, key),
           provider === "openrouter"
             ? openRouterBody(model!, audio, language, format)
             : provider === "elevenlabs"
-              ? elevenLabsAudioBody(file(), language, options)
-              : audioBody(provider, file(), language, options),
+              ? elevenLabsAudioBody(makeFile(audio), language, options)
+              : provider === "deepseek"
+                ? deepSeekAudioBody(makeFile(audio))
+                : audioBody(provider, makeFile(audio), language, options),
         );
-        const unavailable = (cause: unknown) =>
-          new CloudSpeechError({ provider, reason: "unavailable", cause });
-        // A catalog fetch or vault lookup may have outlived the credential it started with.
-        const current = (yield* credentials)[provider];
-        if (!source || !current || !sameCredential(source, current))
-          return yield* new CloudSpeechError({
-            provider,
-            reason: current ? "key-changed" : "missing-key",
-          });
-        const response = yield* execute(request).pipe(Effect.mapError(unavailable));
-        // The error body is read after the deadline below, so it cannot cost the reason.
-        if (response.status < 200 || response.status >= 300)
-          return {
-            rejected: response,
-            reason:
-              response.status === 429
-                ? "rate-limit"
-                : [401, 402, 403].includes(response.status)
-                  ? "rejected-key"
-                  : response.status === 404 && provider === "openrouter"
-                    ? "model-unavailable"
-                    : "unavailable",
-          } as const;
-        const { text } = yield* HttpClientResponse.schemaBodyJson(
-          EnvironmentSpeechTranscriptionResult,
-        )(response).pipe(Effect.mapError(unavailable));
-        const corrected = applySpeechAliases(text, options.speechCustomWords);
-        return (
-          options.speechRemoveFillerWords
-            ? removeSpeechFillerWords(corrected, language, options.speechCorrectionWord)
-            : corrected
-        ).trim();
-      },
-      (effect, provider) =>
-        effect.pipe(
+        return Effect.gen(function* () {
+          const response = yield* execute(request);
+          // The error body is read after the deadline below, so it cannot cost the reason.
+          if (response.status < 200 || response.status >= 300)
+            return {
+              rejected: response,
+              reason:
+                response.status === 429
+                  ? "rate-limit"
+                  : [401, 402, 403].includes(response.status)
+                    ? "rejected-key"
+                    : response.status === 404 && provider === "openrouter"
+                      ? "model-unavailable"
+                      : "unavailable",
+            } as const;
+          const { text } = yield* HttpClientResponse.schemaBodyJson(
+            EnvironmentSpeechTranscriptionResult,
+          )(response);
+          return text;
+        }).pipe(
+          Effect.mapError(unavailable),
           Effect.timeoutOrElse({
             duration: "2 minutes",
             orElse: () => Effect.fail(new CloudSpeechError({ provider, reason: "unavailable" })),
@@ -912,8 +1187,17 @@ export const layer = Layer.effect(
                 ),
               ),
           ),
-        ),
-    );
+        );
+      };
+      const transcripts = yield* Effect.forEach(segments, sendSegment);
+      const text = segments.length === 1 ? transcripts[0]! : joinTranscriptSegments(transcripts);
+      const corrected = applySpeechAliases(text, options.speechCustomWords);
+      return (
+        options.speechRemoveFillerWords
+          ? removeSpeechFillerWords(corrected, language, options.speechCorrectionWord)
+          : corrected
+      ).trim();
+    });
     return CloudSpeech.of({ configured, models, setKey, transcribe, synthesisModels, stream });
   }),
 );

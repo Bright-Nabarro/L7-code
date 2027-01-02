@@ -14,8 +14,10 @@ import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistr
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import {
+  deepSeekIcon,
   elevenLabsIcon,
   getProviderClient,
+  mimoIcon,
   openRouterIcon,
   xaiIcon,
 } from "@t3tools/client-runtime/provider-clients";
@@ -113,7 +115,11 @@ export function ProviderIcon(props: ProviderIconProps) {
         ? xaiIcon
         : props.provider === "elevenlabs"
           ? elevenLabsIcon
-          : getProviderClient(props.provider)?.icon;
+          : props.provider === "deepseek"
+            ? deepSeekIcon
+            : props.provider === "mimo"
+              ? mimoIcon
+              : getProviderClient(props.provider)?.icon;
   if (packageIcon) {
     const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
       isDarkMode ? fill.dark : fill.light;

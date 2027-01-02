@@ -77,6 +77,8 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
         xai: provider !== "elevenlabs",
         openrouter: false,
         elevenlabs: provider === "elevenlabs",
+        deepseek: false,
+        mimo: false,
       });
       yield* Effect.flip(transcribe(new Uint8Array(3)));
       expect(upstream).not.toHaveBeenCalled();
@@ -440,4 +442,78 @@ it.effect(
       expect(catalogRequests).toBe(1);
     }).pipe(Effect.provide(cloudLayer), Effect.provideService(FetchHttpClient.Fetch, upstream));
   },
+);
+
+it.effect("transcribes DeepSeek ASR with WAV upload and splits recordings longer than 120s", () =>
+  Effect.gen(function* () {
+    const uploadedDurations: number[] = [];
+    const upstream = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toBe("https://api.deepseek.com/v1/tools/asr");
+      expect(sentKey(init)).toBe("ds-key");
+      const form = init?.body as FormData;
+      expect([...form.keys()]).toEqual(["file"]);
+      const file = form.get("file");
+      expect(file).toBeInstanceOf(File);
+      const bytes = new Uint8Array(await (file as File).arrayBuffer());
+      expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("RIFF");
+      // 16 kHz * 2 bytes/sample = 32,000 bytes/s after the 44-byte WAV header.
+      const durationSeconds = (bytes.byteLength - 44) / 32_000;
+      expect(durationSeconds).toBeLessThanOrEqual(120);
+      uploadedDurations.push(durationSeconds);
+      return Response.json({
+        request_id: `req-${uploadedDurations.length}`,
+        text: uploadedDurations.length === 1 ? "第一段内容" : "第二段内容",
+        duration_ms: Math.round(durationSeconds * 1000),
+      });
+    });
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(SecretResolverLayer.layer),
+          Layer.provide(NodeCrypto.layerSecureRandom),
+          Layer.provide(NodeServices.layer),
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+        ),
+      ),
+    );
+    yield* service.setKey("deepseek", Redacted.make("ds-key"));
+    expect(yield* service.configured()).toMatchObject({ deepseek: true, mimo: false });
+
+    // Short recording (1 second) sends a single WAV request.
+    const shortPcm = new Uint8Array(new Int16Array(16_000).buffer);
+    expect(
+      yield* service
+        .transcribe(
+          "deepseek",
+          shortPcm,
+          { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechLanguage: "zh" },
+          undefined,
+          "pcm16",
+        )
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    ).toBe("第一段内容");
+    expect(uploadedDurations).toHaveLength(1);
+    expect(uploadedDurations[0]).toBe(1);
+
+    // 130-second recording with a quiet pause around 112 s splits near the pause into 2 segments.
+    uploadedDurations.length = 0;
+    const longSamples = new Int16Array(130 * 16_000);
+    longSamples.fill(6000);
+    longSamples.fill(0, 111 * 16_000, 113 * 16_000);
+    const longResult = yield* service
+      .transcribe(
+        "deepseek",
+        new Uint8Array(longSamples.buffer),
+        { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechLanguage: "zh" },
+        undefined,
+        "pcm16",
+      )
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(longResult).toBe("第一段内容第二段内容");
+    expect(uploadedDurations).toHaveLength(2);
+    expect(uploadedDurations[0]!).toBeGreaterThanOrEqual(111);
+    expect(uploadedDurations[0]!).toBeLessThanOrEqual(113);
+    expect(uploadedDurations[0]! + uploadedDurations[1]!).toBeCloseTo(130, 3);
+  }),
 );

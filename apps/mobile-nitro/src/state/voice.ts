@@ -218,7 +218,10 @@ function makeEnvironmentTranscriber(
   const provider = cloud?.provider;
   const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
   const mode = voiceM4aMode(prepared.descriptor?.capabilities);
-  const useM4a = mode === "decode" || (mode === "passthrough" && provider !== undefined);
+  // DeepSeek ASR accepts 16-bit PCM WAV or Ogg Opus (not M4A), so upload PCM16 directly.
+  const useM4a =
+    provider !== "deepseek" &&
+    (mode === "decode" || (mode === "passthrough" && provider !== undefined));
   return createEnvironmentTranscriber({
     canSend,
     prepare: async (signal) => {

@@ -1,7 +1,13 @@
-import { elevenLabsIcon, openRouterIcon, xaiIcon } from "@t3tools/client-runtime/provider-clients";
+import {
+  deepSeekIcon,
+  elevenLabsIcon,
+  mimoIcon,
+  openRouterIcon,
+  xaiIcon,
+} from "@t3tools/client-runtime/provider-clients";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import { CLOUD_SPEECH_LABELS, type CloudSpeechProvider } from "@t3tools/contracts/speech";
+import { CLOUD_SPEECH_LABELS, type CloudSpeechKeyProvider } from "@t3tools/contracts/speech";
 import { CpuIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
@@ -9,7 +15,7 @@ import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 export function SpeechProviderIcon({
   provider,
 }: {
-  provider: CloudSpeechProvider | ReadAloudSettings["provider"];
+  provider: CloudSpeechKeyProvider | ReadAloudSettings["provider"];
 }) {
   if (provider === "off") return <VolumeXIcon aria-hidden className="size-4 shrink-0" />;
   if (provider === "system") return <Volume2Icon aria-hidden className="size-4 shrink-0" />;
@@ -20,6 +26,10 @@ export function SpeechProviderIcon({
     return <ProviderPackageIcon icon={elevenLabsIcon} aria-hidden className="size-4 shrink-0" />;
   if (provider === "xai")
     return <ProviderPackageIcon icon={xaiIcon} aria-hidden className="size-4 shrink-0" />;
+  if (provider === "deepseek")
+    return <ProviderPackageIcon icon={deepSeekIcon} aria-hidden className="size-4 shrink-0" />;
+  if (provider === "mimo")
+    return <ProviderPackageIcon icon={mimoIcon} aria-hidden className="size-4 shrink-0" />;
   return (
     <ProviderInstanceIcon
       driverKind={ProviderDriverKind.make("codex")}

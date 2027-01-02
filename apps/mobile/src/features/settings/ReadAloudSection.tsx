@@ -246,7 +246,10 @@ export function ReadAloudSection() {
     if (settings.provider === provider && settings.environmentId === environmentId) return;
     Dialog.confirm({
       title: gt`Read replies aloud with ${{ name: READ_ALOUD_LABELS[provider] }}?`,
-      message: gt`Replies you play are sent to ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[provider] }} through ${{ environment: label ?? gt`this environment` }}, which bills its API key. The key is shared with dictation.`,
+      message:
+        provider === "mimo"
+          ? gt`Replies you play are sent to ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[provider] }} through ${{ environment: label ?? gt`this environment` }}, which bills its API key.`
+          : gt`Replies you play are sent to ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[provider] }} through ${{ environment: label ?? gt`this environment` }}, which bills its API key. The key is shared with dictation.`,
       confirmText: gt`Use ${{ provider: READ_ALOUD_LABELS[provider] }}`,
       onConfirm: () => change({ provider, environmentId, model: "", voice: "" }),
     });
@@ -430,7 +433,9 @@ export function ReadAloudSection() {
           title={gt`Speech API key`}
           footer={
             keySaved
-              ? gt`Leave this empty to keep using the key already saved for dictation.`
+              ? keyProvider === "mimo"
+                ? gt`Leave this empty to keep using the saved API key.`
+                : gt`Leave this empty to keep using the key already saved for dictation.`
               : undefined
           }
         >
@@ -479,12 +484,15 @@ export function ReadAloudSection() {
             />
             {keySaved && keyProvider && (
               <Button
-                label={gt`Remove shared API key`}
+                label={keyProvider === "mimo" ? gt`Remove API key` : gt`Remove shared API key`}
                 size="compact"
                 onPress={() =>
                   Dialog.confirm({
                     title: gt`Remove the ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} key?`,
-                    message: gt`Everyone using ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} for dictation or read aloud on ${{ environment: providerEnvironment?.label ?? gt`this environment` }} will lose access.`,
+                    message:
+                      keyProvider === "mimo"
+                        ? gt`Everyone using ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} for read aloud on ${{ environment: providerEnvironment?.label ?? gt`this environment` }} will lose access.`
+                        : gt`Everyone using ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} for dictation or read aloud on ${{ environment: providerEnvironment?.label ?? gt`this environment` }} will lose access.`,
                     confirmText: gt`Remove key`,
                     destructive: true,
                     onConfirm: removeKey,

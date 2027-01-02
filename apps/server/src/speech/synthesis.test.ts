@@ -666,3 +666,130 @@ it.effect.each(["xai", "openrouter"] as const)(
       );
     }),
 );
+
+it.effect("synthesizes speech with DeepSeek TTS raw 24 kHz PCM", () =>
+  Effect.gen(function* () {
+    const pcmBytes = new Uint8Array(new Int16Array(24_000 / 2).fill(1200).buffer);
+    const upstream = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toBe("https://api.deepseek.com/v1/tools/tts");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer ds-tts-key");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        text: "Hello DeepSeek.",
+        voice_id: "tide",
+        format: "pcm",
+        filter_markdown: false,
+      });
+      return new Response(pcmBytes, {
+        status: 200,
+        headers: { "content-type": "application/octet-stream" },
+      });
+    });
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(SecretResolverLayer.layer),
+          Layer.provide(NodeCrypto.layerSecureRandom),
+          Layer.provide(NodeServices.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(FetchHttpClient.layer),
+        ),
+      ),
+    );
+    const catalog = yield* service.synthesisModels("deepseek");
+    expect(catalog.apiKeyProvider).toBe("deepseek");
+    expect(catalog.defaultModel).toBe("deepseek-tts");
+    expect(catalog.models[0]?.voices).toEqual(["stella", "tide"]);
+    yield* service.setKey("deepseek", Redacted.make("ds-tts-key"));
+    const parts = yield* Stream.runCollect(
+      service.stream("deepseek", {
+        text: "Hello DeepSeek.",
+        model: "deepseek-tts",
+        voice: "tide",
+        speed: 1,
+        language: "auto",
+      }),
+    ).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(parts.some((part) => part instanceof Uint8Array && part.byteLength > 0)).toBe(true);
+    expect(parts.some((part) => !(part instanceof Uint8Array) && "pcm" in part)).toBe(true);
+  }),
+);
+
+it.effect("synthesizes speech with MiMo TTS SSE base64 PCM and JSON fallback", () =>
+  Effect.gen(function* () {
+    const pcmChunk = new Uint8Array(new Int16Array(24_000 / 4).fill(900).buffer);
+    const encoded = Buffer.from(pcmChunk).toString("base64");
+    const sseBody = [
+      `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: encoded } } }] })}`,
+      `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: encoded } } }] })}`,
+      "data: [DONE]",
+      "",
+    ].join("\n");
+    const upstream = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async (input, init) => {
+        expect(String(input)).toBe("https://api.xiaomimimo.com/v1/chat/completions");
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer mimo-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          model: "mimo-v2.5-tts",
+          messages: [{ role: "assistant", content: "Hello MiMo." }],
+          audio: { format: "pcm16", voice: "茉莉" },
+          stream: true,
+        });
+        return new Response(sseBody, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      })
+      .mockImplementationOnce(async (_input, init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          model: "mimo-v2-tts",
+          messages: [{ role: "assistant", content: "Fallback JSON." }],
+          audio: { format: "pcm16", voice: "default_zh" },
+          stream: true,
+        });
+        return Response.json({
+          choices: [{ message: { audio: { data: encoded } } }],
+        });
+      });
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(SecretResolverLayer.layer),
+          Layer.provide(NodeCrypto.layerSecureRandom),
+          Layer.provide(NodeServices.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(FetchHttpClient.layer),
+        ),
+      ),
+    );
+    const catalog = yield* service.synthesisModels("mimo");
+    expect(catalog.apiKeyProvider).toBe("mimo");
+    expect(catalog.defaultModel).toBe("mimo-v2.5-tts");
+    expect(catalog.models.map((entry) => entry.id)).toEqual(["mimo-v2.5-tts", "mimo-v2-tts"]);
+    yield* service.setKey("mimo", Redacted.make("mimo-key"));
+    expect(yield* service.configured()).toMatchObject({ mimo: true });
+
+    const sseParts = yield* Stream.runCollect(
+      service.stream("mimo", {
+        text: "Hello MiMo.",
+        model: "mimo-v2.5-tts",
+        voice: "茉莉",
+        speed: 1,
+        language: "auto",
+      }),
+    ).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(sseParts.some((part) => part instanceof Uint8Array && part.byteLength > 0)).toBe(true);
+    expect(sseParts.some((part) => !(part instanceof Uint8Array) && "pcm" in part)).toBe(true);
+
+    const jsonParts = yield* Stream.runCollect(
+      service.stream("mimo", {
+        text: "Fallback JSON.",
+        model: "mimo-v2-tts",
+        voice: "default_zh",
+        speed: 1,
+        language: "auto",
+      }),
+    ).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(jsonParts.some((part) => part instanceof Uint8Array && part.byteLength > 0)).toBe(true);
+  }),
+);

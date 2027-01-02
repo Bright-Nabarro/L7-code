@@ -13,6 +13,7 @@ import {
   CloudSpeechError,
   OpenRouterSignInError,
   SPEECH_STREAM_PATH,
+  type CloudSpeechKeyProvider,
   type CloudSpeechModelId,
   type CloudSpeechProvider,
   type EnvironmentSpeechModelDownload,
@@ -138,7 +139,7 @@ export const requireCloudSpeechKey = (
 
 export const setCloudSpeechKey = (
   prepared: PreparedConnection,
-  provider: CloudSpeechProvider,
+  provider: CloudSpeechKeyProvider,
   key: SettingsSecretValue | null,
 ) =>
   request({

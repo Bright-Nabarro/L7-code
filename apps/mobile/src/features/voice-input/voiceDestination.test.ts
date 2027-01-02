@@ -231,6 +231,15 @@ it("keeps local as the default and never reuses consent for an offline or resele
     const upload = new URL(String(mocks.fetch.mock.lastCall![0]));
     expect(upload.pathname).toBe("/api/voice/cloud/openrouter/transcribe");
     expect(upload.searchParams.get("model")).toBe("acme/transcribe-1");
+    // DeepSeek ASR rejects M4A, so mobile decodes to PCM16 before uploading.
+    chooseVoiceDestination(host, "deepseek");
+    mocks.fetch
+      .mockResolvedValueOnce(Response.json({ openai: true, xai: true, deepseek: true }))
+      .mockResolvedValueOnce(Response.json({ text: "deepseek" }));
+    const deepseek = await appAtomRegistry.get(voiceRouteAtom)!.transcriber!.prepare(options);
+    await expect(deepseek.transcribe("file:///voice.m4a", options)).resolves.toBe("deepseek");
+    const deepseekUpload = new URL(String(mocks.fetch.mock.lastCall![0]));
+    expect(deepseekUpload.pathname).toBe("/api/voice/cloud/deepseek/transcribe");
     const failWrite = () => {
       throw new Error("Device storage is unavailable");
     };

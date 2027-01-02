@@ -43,6 +43,29 @@ export const xaiIcon: ProviderIcon = {
   ],
 };
 
+// DeepSeek's whale silhouette mark, used by its speech APIs.
+export const deepSeekIcon: ProviderIcon = {
+  viewBox: "0 0 24 24",
+  fill: { light: "#4D6BFE", dark: "#7B93FF" },
+  paths: [
+    {
+      d: "M21.6 10.6c-.4-1.1-1.3-1.7-2.2-1.7-.7 0-1.4.4-1.9 1-.8-2.9-3.4-5-6.6-5-1.5 0-2.9.5-4.1 1.3-.7-.8-1.8-1.3-2.9-1.1-.4.1-.7.4-.6.8.2.9.6 1.8 1.2 2.5-.6 1-.9 2.2-.9 3.4 0 4 3.3 7.2 7.5 7.2 3.4 0 6.3-2.1 7.2-5.1.8.2 1.6 0 2.3-.5.9-.7 1.3-1.8 1-2.8Zm-9.9 5.9c-2.8 0-5.1-2-5.3-4.6 1.2.4 2.5.4 3.8-.1 1.1-.4 2.1-1.1 3.2-1.1 1.3 0 2.4.7 3.1 1.7-.5 2.4-2.5 4.1-4.8 4.1Zm-1.8-7.2c-.6 0-1.1-.5-1.1-1.1s.5-1.1 1.1-1.1 1.1.5 1.1 1.1-.5 1.1-1.1 1.1Z",
+    },
+  ],
+};
+
+// Xiaomi MiMo's rounded "M" monogram mark, used by its TTS API.
+export const mimoIcon: ProviderIcon = {
+  viewBox: "0 0 24 24",
+  fill: { light: "#FF6900", dark: "#FF8533" },
+  paths: [
+    {
+      d: "M6.2 3h11.6A3.2 3.2 0 0 1 21 6.2v11.6a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 17.8V6.2A3.2 3.2 0 0 1 6.2 3Zm.8 5.2v7.6h2.2v-4.6c0-.6.4-1 1-1h2c.6 0 1 .4 1 1v4.6h2.2v-4.8c0-1.6-1.3-2.8-3-2.8H7Zm9.8 0v7.6H19V8.2h-2.2Z",
+      fillRule: "evenodd",
+    },
+  ],
+};
+
 export const providerClients = makeProviderClientRegistry([
   {
     driverKind: ProviderDriverKind.make("codex"),

@@ -123,12 +123,30 @@ export function ReadAloudKeyDialog({
           </DialogTitle>
           <DialogDescription>
             {remove ? (
+              provider === "mimo" ? (
+                <T>
+                  Everyone using <Var>{company}</Var> for read aloud on{" "}
+                  <strong className="font-medium text-foreground">
+                    <Var>{environment.label}</Var>
+                  </strong>{" "}
+                  will lose access.
+                </T>
+              ) : (
+                <T>
+                  Everyone using <Var>{company}</Var> for dictation or read aloud on{" "}
+                  <strong className="font-medium text-foreground">
+                    <Var>{environment.label}</Var>
+                  </strong>{" "}
+                  will lose access.
+                </T>
+              )
+            ) : provider === "mimo" ? (
               <T>
-                Everyone using <Var>{company}</Var> for dictation or read aloud on{" "}
+                Replies you play are sent to <Var>{company}</Var> through{" "}
                 <strong className="font-medium text-foreground">
                   <Var>{environment.label}</Var>
-                </strong>{" "}
-                will lose access.
+                </strong>
+                , which bills its API key.
               </T>
             ) : (
               <T>
