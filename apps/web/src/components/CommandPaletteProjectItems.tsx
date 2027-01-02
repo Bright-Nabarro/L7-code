@@ -4,7 +4,7 @@ import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-groupi
 import { partitionProjectsByTags } from "@t3tools/client-runtime/state/project-tags";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
 import { mSource, T, useGT } from "gt-react";
-import { MessageSquareDashedIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, MessageSquareDashedIcon, TagIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import type { MessageResolver } from "../i18n/messages";
@@ -33,8 +33,14 @@ export interface CommandPaletteProjectLocation {
 }
 
 export const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
+export const NEW_THREAD_TAG_TOGGLE_PREFIX = "new-thread-in:tag-toggle:";
+export const UNTAGGED_TAG_SECTION_KEY = "\u0001untagged";
 
 const TAG_ITEM_VALUE_MARKER = "::tag:";
+
+export function isNewThreadTagToggleValue(value: string): boolean {
+  return value.startsWith(NEW_THREAD_TAG_TOGGLE_PREFIX);
+}
 
 function baseProjectItemValue(value: string): string {
   const markerIndex = value.indexOf(TAG_ITEM_VALUE_MARKER);
@@ -47,6 +53,7 @@ export function isNewThreadInProjectGroup(
 ): boolean {
   return (
     groupValue === newThreadInGroupValue ||
+    groupValue === `${newThreadInGroupValue}:tags` ||
     groupValue.startsWith(`${newThreadInGroupValue}:tag:`) ||
     groupValue === `${newThreadInGroupValue}:untagged`
   );
@@ -64,7 +71,13 @@ export function renumberNewThreadInProjectGroups(
   for (const group of groups) {
     if (!isNewThreadInProjectGroup(group.value, newThreadInGroupValue)) continue;
     for (const item of group.items) {
-      if (item.kind !== "action" || excludedValues.has(item.value)) continue;
+      if (
+        item.kind !== "action" ||
+        excludedValues.has(item.value) ||
+        isNewThreadTagToggleValue(item.value)
+      ) {
+        continue;
+      }
       const baseValue = baseProjectItemValue(item.value);
       if (seenBaseValues.has(baseValue)) continue;
       seenBaseValues.add(baseValue);
@@ -83,7 +96,13 @@ export function renumberNewThreadInProjectGroups(
     return {
       ...group,
       items: group.items.map((item) => {
-        if (item.kind !== "action" || excludedValues.has(item.value)) return item;
+        if (
+          item.kind !== "action" ||
+          excludedValues.has(item.value) ||
+          isNewThreadTagToggleValue(item.value)
+        ) {
+          return item;
+        }
         const numbered = numberedByItemValue.get(item.value);
         if (numbered) return numbered;
         const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
@@ -96,6 +115,7 @@ export function renumberNewThreadInProjectGroups(
 interface ProjectItemsInput {
   readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
   readonly tagsByProjectKey?: ReadonlyMap<string, readonly string[]>;
+  readonly untaggedSearchTerm?: string;
   readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
   readonly runProject: (project: CommandPaletteProject) => Promise<void>;
   readonly pin?: (project: CommandPaletteProject) => CommandPaletteItemPin | null;
@@ -107,6 +127,18 @@ function projectTagsFor(
 ): readonly string[] {
   const group = input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
   return group ? (input.tagsByProjectKey?.get(group.projectKey) ?? []) : [];
+}
+
+function projectTagSearchTerms(
+  input: Pick<
+    ProjectItemsInput,
+    "projectGroupByTargetKey" | "tagsByProjectKey" | "untaggedSearchTerm"
+  >,
+  project: Pick<Project, "environmentId" | "id">,
+): readonly string[] {
+  const tags = projectTagsFor(input, project);
+  if (tags.length > 0) return tags;
+  return input.untaggedSearchTerm ? [input.untaggedSearchTerm] : [];
 }
 
 /** A grouped project shows a nested checkout's icon when its own has none, as the sidebar does. */
@@ -144,7 +176,7 @@ export function buildProjectSearchItems(
         },
         resolve,
       ).searchTerms,
-      ...projectTagsFor(input, project),
+      ...projectTagSearchTerms(input, project),
     ],
     renderDescription: (project) => {
       const members = membersOf(project);
@@ -213,7 +245,7 @@ export function buildNewThreadInProjectItems(
           return pathTerm ? [member.title, pathTerm] : [member.title];
         }) ?? []),
         ...(location ? [location.label] : []),
-        ...projectTagsFor(input, project),
+        ...projectTagSearchTerms(input, project),
       ];
     },
     renderDescription: (project) => (
@@ -238,7 +270,7 @@ export function buildNewThreadInProjectItems(
   });
 }
 
-/** Group the project picker by workspace tags when any project has tags; keep Current/Pinned at top. */
+/** Group the project picker by collapsible workspace tags when any project has tags; keep Current/Pinned at top. */
 export function buildTaggedNewThreadInProjectGroups(input: {
   readonly items: ReadonlyArray<CommandPaletteActionItem>;
   readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
@@ -246,8 +278,11 @@ export function buildTaggedNewThreadInProjectGroups(input: {
   readonly currentProjectKey: string | null;
   readonly newThreadInGroupValue: string;
   readonly emptyFallbackItem: CommandPaletteActionItem;
+  readonly expandedByTag: Readonly<Record<string, boolean>>;
+  readonly onToggleTag: (tagKey: string, expanded: boolean) => void;
   readonly labels: {
     readonly projects: string;
+    readonly tags: string;
     readonly untagged: string;
   };
 }): CommandPaletteGroup[] {
@@ -295,8 +330,7 @@ export function buildTaggedNewThreadInProjectGroups(input: {
 
   const topItems: CommandPaletteActionItem[] = [...partitioned.pinned];
   if (noProjectItem !== null) topItems.push(noProjectItem);
-  const topValues = new Set(topItems.map((item) => item.value));
-  const seenTagValues = new Set<string>(topValues);
+  const seenValues = new Set<string>(topItems.map((item) => item.value));
 
   const groups: CommandPaletteGroup[] = [];
   if (topItems.length > 0) {
@@ -307,34 +341,67 @@ export function buildTaggedNewThreadInProjectGroups(input: {
     });
   }
 
-  for (const section of partitioned.tagSections) {
-    const sectionItems = section.projects.map((item) => {
-      const alreadyShown = seenTagValues.has(item.value);
-      seenTagValues.add(item.value);
-      const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
-      return {
-        ...(alreadyShown ? itemWithoutShortcut : item),
-        value: `${item.value}${TAG_ITEM_VALUE_MARKER}${section.tag}`,
-      };
-    });
-    groups.push({
-      value:
-        groups.length === 0
-          ? input.newThreadInGroupValue
-          : `${input.newThreadInGroupValue}:tag:${section.tag}`,
+  const collapsibleSections = [
+    ...partitioned.tagSections.map((section) => ({
+      key: section.tag,
       label: section.tag,
-      items: sectionItems,
+      projects: section.projects,
+    })),
+    ...(partitioned.untagged.length > 0
+      ? [
+          {
+            key: UNTAGGED_TAG_SECTION_KEY,
+            label: input.labels.untagged,
+            projects: partitioned.untagged,
+          },
+        ]
+      : []),
+  ];
+
+  const tagGroupItems: CommandPaletteActionItem[] = [];
+  for (const section of collapsibleSections) {
+    const expanded = input.expandedByTag[section.key] ?? false;
+    tagGroupItems.push({
+      kind: "action",
+      value: `${NEW_THREAD_TAG_TOGGLE_PREFIX}${section.key}`,
+      title: section.label,
+      searchTerms: [section.label],
+      icon: expanded ? (
+        <ChevronDownIcon className={ITEM_ICON_CLASS} />
+      ) : (
+        <ChevronRightIcon className={ITEM_ICON_CLASS} />
+      ),
+      titleLeadingContent: <TagIcon className="size-3.5 shrink-0 text-muted-foreground" />,
+      titleTrailingContent: (
+        <span className="text-xs tabular-nums text-muted-foreground/70">
+          {section.projects.length}
+        </span>
+      ),
+      secondary: true,
+      keepOpen: true,
+      run: async () => {
+        input.onToggleTag(section.key, !expanded);
+      },
     });
+    if (!expanded) continue;
+    for (const item of section.projects) {
+      const alreadyShown = seenValues.has(item.value);
+      seenValues.add(item.value);
+      const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
+      tagGroupItems.push({
+        ...(alreadyShown ? itemWithoutShortcut : item),
+        value: `${item.value}${TAG_ITEM_VALUE_MARKER}${section.key}`,
+        icon: <span className="inline-flex items-center pl-4">{item.icon}</span>,
+      });
+    }
   }
 
-  if (partitioned.untagged.length > 0) {
+  if (tagGroupItems.length > 0) {
     groups.push({
       value:
-        groups.length === 0
-          ? input.newThreadInGroupValue
-          : `${input.newThreadInGroupValue}:untagged`,
-      label: input.labels.untagged,
-      items: partitioned.untagged,
+        groups.length === 0 ? input.newThreadInGroupValue : `${input.newThreadInGroupValue}:tags`,
+      label: input.labels.tags,
+      items: tagGroupItems,
     });
   }
 

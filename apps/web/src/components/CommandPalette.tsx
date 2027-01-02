@@ -1070,12 +1070,20 @@ function OpenCommandPaletteDialog(props: {
   };
 
   // Pinning from a row keeps rows in place while the palette is open.
+  const untaggedProjectSearchTerm = gt`Untagged`;
+  const [expandedProjectTags, setExpandedProjectTags] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
+  const toggleProjectTagSection = (tagKey: string, expanded: boolean) => {
+    setExpandedProjectTags((current) => ({ ...current, [tagKey]: expanded }));
+  };
   const projectSearchItems = useOrderWhileOpen(
     buildProjectSearchItems(
       {
         projects: pickerProjects,
         projectGroupByTargetKey,
         tagsByProjectKey,
+        untaggedSearchTerm: untaggedProjectSearchTerm,
         locationByEnvironmentId: projectEnvironmentLocationById,
         runProject: openProjectFromSearch,
         pin: projectPin,
@@ -1100,6 +1108,7 @@ function OpenCommandPaletteDialog(props: {
       currentProjectKey: currentProjectTargetKey,
       projectGroupByTargetKey,
       tagsByProjectKey,
+      untaggedSearchTerm: untaggedProjectSearchTerm,
       locationByEnvironmentId: projectEnvironmentLocationById,
       pin: projectPin,
       runProject: async (project) => {
@@ -2202,9 +2211,12 @@ function OpenCommandPaletteDialog(props: {
                   currentProjectKey: currentProjectTargetKey,
                   newThreadInGroupValue: NEW_THREAD_IN_GROUP,
                   emptyFallbackItem: addProjectAction,
+                  expandedByTag: expandedProjectTags,
+                  onToggleTag: toggleProjectTagSection,
                   labels: {
                     projects: gt`Projects`,
-                    untagged: gt`Untagged`,
+                    tags: gt`Tags`,
+                    untagged: untaggedProjectSearchTerm,
                   },
                 })
             : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
