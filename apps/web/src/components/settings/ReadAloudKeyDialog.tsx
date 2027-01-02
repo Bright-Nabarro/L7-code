@@ -171,6 +171,12 @@ export function ReadAloudKeyDialog({
               <Button size="sm" variant="outline" onClick={refresh}>
                 <T>Retry loading API key</T>
               </Button>
+            ) : AsyncResult.isSuccess(presence) && presence.value && saved === undefined ? (
+              <p>
+                <T>
+                  Update <Var>{environment.label}</Var> to use <Var>{name}</Var>.
+                </T>
+              </p>
             ) : saved === undefined ? (
               <p role="status">
                 <T>Checking for an API key…</T>

@@ -462,7 +462,7 @@ it.effect("transcribes DeepSeek ASR with WAV upload and splits recordings longer
       uploadedDurations.push(durationSeconds);
       return Response.json({
         request_id: `req-${uploadedDurations.length}`,
-        text: uploadedDurations.length === 1 ? "第一段内容" : "第二段内容",
+        text: uploadedDurations.length === 1 ? "第一段内容。" : "第二段内容",
         duration_ms: Math.round(durationSeconds * 1000),
       });
     });
@@ -492,7 +492,7 @@ it.effect("transcribes DeepSeek ASR with WAV upload and splits recordings longer
           "pcm16",
         )
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
-    ).toBe("第一段内容");
+    ).toBe("第一段内容。");
     expect(uploadedDurations).toHaveLength(1);
     expect(uploadedDurations[0]).toBe(1);
 
@@ -510,7 +510,7 @@ it.effect("transcribes DeepSeek ASR with WAV upload and splits recordings longer
         "pcm16",
       )
       .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
-    expect(longResult).toBe("第一段内容第二段内容");
+    expect(longResult).toBe("第一段内容。第二段内容");
     expect(uploadedDurations).toHaveLength(2);
     expect(uploadedDurations[0]!).toBeGreaterThanOrEqual(111);
     expect(uploadedDurations[0]!).toBeLessThanOrEqual(113);

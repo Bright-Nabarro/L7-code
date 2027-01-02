@@ -149,15 +149,21 @@ const decodeMimoAudioChunk = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
       choices: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({
-            delta: Schema.optionalKey(
-              Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
-            ),
-            message: Schema.optionalKey(
-              Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
-            ),
-          }),
+        Schema.NullOr(
+          Schema.Array(
+            Schema.Struct({
+              delta: Schema.optionalKey(
+                Schema.NullOr(
+                  Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
+                ),
+              ),
+              message: Schema.optionalKey(
+                Schema.NullOr(
+                  Schema.Struct({ audio: Schema.optionalKey(Schema.NullOr(MimoAudioPayload)) }),
+                ),
+              ),
+            }),
+          ),
         ),
       ),
     }),
@@ -357,7 +363,8 @@ function splitDeepSeekPcm16Segments(s16le: Uint8Array): ReadonlyArray<Uint8Array
   return segments;
 }
 
-const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const CJK_CHAR =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u;
 
 function joinTranscriptSegments(parts: ReadonlyArray<string>): string {
   let combined = "";
@@ -387,6 +394,9 @@ function decodeMimoBase64Chunk(payload: string) {
   );
 }
 
+// Base64 plus SSE JSON framing adds ~40% overhead over raw PCM bytes.
+const MAX_MIMO_SSE_BYTES = MAX_SYNTHESIS_BYTES * 2;
+
 function mimoPcmStream(
   response: HttpClientResponse.HttpClientResponse,
 ): Stream.Stream<Uint8Array, unknown> {
@@ -398,7 +408,13 @@ function mimoPcmStream(
       ),
     ).pipe(Stream.filter((chunk) => chunk.byteLength > 0));
   }
+  let rawBytes = 0;
   return response.stream.pipe(
+    Stream.mapEffect((chunk) =>
+      (rawBytes += chunk.byteLength) > MAX_MIMO_SSE_BYTES
+        ? Effect.fail(new SpeechSynthesisError({ provider: "mimo", reason: "unavailable" }))
+        : Effect.succeed(chunk),
+    ),
     Stream.decodeText(),
     Stream.splitLines,
     Stream.map((line) => {
@@ -1117,13 +1133,6 @@ export const layer = Layer.effect(
         source,
         (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
       );
-      // A catalog fetch or vault lookup may have outlived the credential it started with.
-      const current = (yield* credentials)[provider];
-      if (!source || !current || !sameCredential(source, current))
-        return yield* new CloudSpeechError({
-          provider,
-          reason: current ? "key-changed" : "missing-key",
-        });
       const makeFile = (audio: Uint8Array) =>
         new File(
           [
@@ -1134,7 +1143,14 @@ export const layer = Layer.effect(
           `dictation.${format}`,
           { type: format === "m4a" ? "audio/mp4" : "audio/wav" },
         );
-      const sendSegment = (audio: Uint8Array) => {
+      const sendSegment = Effect.fn("CloudSpeech.transcribeSegment")(function* (audio: Uint8Array) {
+        // A catalog fetch, vault lookup, or earlier segment may have outlived the credential.
+        const current = (yield* credentials)[provider];
+        if (!source || !current || !sameCredential(source, current))
+          return yield* new CloudSpeechError({
+            provider,
+            reason: current ? "key-changed" : "missing-key",
+          });
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           authorize(provider, key),
           provider === "openrouter"
@@ -1145,7 +1161,7 @@ export const layer = Layer.effect(
                 ? deepSeekAudioBody(makeFile(audio))
                 : audioBody(provider, makeFile(audio), language, options),
         );
-        return Effect.gen(function* () {
+        return yield* Effect.gen(function* () {
           const response = yield* execute(request);
           // The error body is read after the deadline below, so it cannot cost the reason.
           if (response.status < 200 || response.status >= 300)
@@ -1188,7 +1204,7 @@ export const layer = Layer.effect(
               ),
           ),
         );
-      };
+      });
       const transcripts = yield* Effect.forEach(segments, sendSegment);
       const text = segments.length === 1 ? transcripts[0]! : joinTranscriptSegments(transcripts);
       const corrected = applySpeechAliases(text, options.speechCustomWords);

@@ -212,6 +212,14 @@ const uploadableAudio = (prepared: PreparedConnection, pcm: SpeechUpload) =>
     ? speechPcm16ToFloat32(pcm.s16le)
     : pcm;
 
+const cloudTranscribeTimeoutMs = (provider: CloudSpeechProvider, pcm: SpeechUpload): number => {
+  if (provider !== "deepseek" || "m4a" in pcm) return 130_000;
+  // DeepSeek ASR chunks audio past 120 s sequentially on the server (~105 s min segment length).
+  const samples = "s16le" in pcm ? pcm.s16le.byteLength / 2 : pcm.length;
+  const maxSegments = Math.max(1, Math.ceil(samples / (105 * 16_000)));
+  return Math.min(600_000, maxSegments * 130_000);
+};
+
 export const transcribeCloudPcm = (
   prepared: PreparedConnection,
   provider: CloudSpeechProvider,
@@ -226,7 +234,7 @@ export const transcribeCloudPcm = (
     prepared,
     method: "POST",
     canSend,
-    timeoutMs: 130_000,
+    timeoutMs: cloudTranscribeTimeoutMs(provider, pcm),
     path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
     run: ({ client, headers }) =>
       client.transcribeCloud({

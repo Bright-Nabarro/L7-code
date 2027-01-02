@@ -720,7 +720,9 @@ it.effect("synthesizes speech with MiMo TTS SSE base64 PCM and JSON fallback", (
     const encoded = Buffer.from(pcmChunk).toString("base64");
     const sseBody = [
       `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: encoded } } }] })}`,
+      `data: ${JSON.stringify({ choices: [{ delta: null }] })}`,
       `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: encoded } } }] })}`,
+      `data: ${JSON.stringify({ choices: null })}`,
       "data: [DONE]",
       "",
     ].join("\n");
